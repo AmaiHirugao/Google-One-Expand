@@ -90,7 +90,9 @@ function loadUserState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw);
-    if (parsed.plan) state.plan = parsed.plan;
+    if (parsed.plan) {
+      state.plan = parsed.plan === 'ai-ultra' ? 'ai-ultra-20x' : parsed.plan;
+    }
     if (parsed.userOverrides) state.userOverrides = parsed.userOverrides;
   } catch (e) {
     console.warn('ローカル状態の読み込みに失敗:', e);
@@ -108,8 +110,21 @@ function saveUserState() {
   }
 }
 
-function getEffectiveBenefit(b) {
-  const ov = state.userOverrides[b.id] || {};
+function getOverrideKey(benefitId) {
+  return `${state.plan}:${benefitId}`;
+}
+
+function getEffectiveBenefit(rawBenefit) {
+  const planOv = (rawBenefit.planOverrides && rawBenefit.planOverrides[state.plan]) || {};
+  const b = {
+    ...rawBenefit,
+    ...planOv,
+    resource: rawBenefit.resource
+      ? { ...rawBenefit.resource, ...(planOv.resource || {}) }
+      : planOv.resource || null,
+  };
+
+  const ov = state.userOverrides[getOverrideKey(b.id)] || {};
   const status = ov.status || b.defaultStatus;
   const isUnclaimedGroup = status === 'unclaimed' || status === 'partial';
   const unclaimedUsd =
@@ -158,10 +173,16 @@ function getStatusMeta(status) {
   }
 }
 
+/**
+ * サービス固有の 16:9 バナーHTMLを生成する
+ */
 function buildBannerInner(b) {
   if (b.image) {
     return '';
   }
+  const title = b.bannerTitle || b.title;
+  const sub = b.bannerSub || '';
+
   switch (b.bannerType) {
     case 'dev-cloud':
       return `
@@ -173,8 +194,8 @@ function buildBannerInner(b) {
             <path d="M12 13l5.5 5.5H12V13z" fill="#fbbc04"/>
           </svg>
           <div>
-            <div class="bv-title">$10 Monthly</div>
-            <div class="bv-sub">Gen AI &amp; Cloud</div>
+            <div class="bv-title">${title}</div>
+            <div class="bv-sub">${sub}</div>
           </div>
         </div>
       `;
@@ -186,8 +207,8 @@ function buildBannerInner(b) {
             <path d="M34 6a7.96 7.96 0 0 0-5.66 2.34l2.83 2.83A4 4 0 1 1 34 18a4 4 0 0 1-2.83-1.17l-2.83 2.83A8 8 0 1 0 34 6z" fill="#e37400"/>
           </svg>
           <div style="color:#5c3d00;">
-            <div class="bv-title">Colab Pro</div>
-            <div class="bv-sub" style="color:#8c5800;">200 CU / 月・A100</div>
+            <div class="bv-title">${title}</div>
+            <div class="bv-sub" style="color:#8c5800;">${sub}</div>
           </div>
         </div>
         <span class="banner-watermark">GPU</span>
@@ -197,8 +218,8 @@ function buildBannerInner(b) {
         <div class="banner-visual-card">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="#1a73e8"><path d="M12 2l2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3L12 2z"/></svg>
           <div>
-            <div class="bv-title" style="color:#202124;">Google AI Studio</div>
-            <div class="bv-sub" style="color:#1a73e8;">Gemini API Key</div>
+            <div class="bv-title" style="color:#202124;">${title}</div>
+            <div class="bv-sub" style="color:#1a73e8;">${sub}</div>
           </div>
         </div>
       `;
@@ -207,8 +228,8 @@ function buildBannerInner(b) {
         <div class="banner-visual-card">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="#1a73e8"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>
           <div>
-            <div class="bv-title" style="color:#202124;">Google Cloud</div>
-            <div class="bv-sub" style="color:#137333;">$10 Bonus Credit</div>
+            <div class="bv-title" style="color:#202124;">${title}</div>
+            <div class="bv-sub" style="color:#137333;">${sub}</div>
           </div>
         </div>
       `;
@@ -217,8 +238,8 @@ function buildBannerInner(b) {
         <div class="banner-visual-card">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#673ab7" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3" fill="#673ab7"/></svg>
           <div>
-            <div class="bv-title" style="color:#202124;">Google Flow</div>
-            <div class="bv-sub" style="color:#5e35b1;">1,000 Credits / 月</div>
+            <div class="bv-title" style="color:#202124;">${title}</div>
+            <div class="bv-sub" style="color:#5e35b1;">${sub}</div>
           </div>
         </div>
       `;
@@ -227,8 +248,18 @@ function buildBannerInner(b) {
         <div class="banner-visual-card dark-glass">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/></svg>
           <div>
-            <div class="bv-title">Antigravity</div>
-            <div class="bv-sub">AI Priority Quota</div>
+            <div class="bv-title">${title}</div>
+            <div class="bv-sub">${sub}</div>
+          </div>
+        </div>
+      `;
+    case 'deep-think':
+      return `
+        <div class="banner-visual-card dark-glass">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="#a78bfa"><path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2z"/></svg>
+          <div>
+            <div class="bv-title">${title}</div>
+            <div class="bv-sub">${sub}</div>
           </div>
         </div>
       `;
@@ -236,28 +267,31 @@ function buildBannerInner(b) {
       return `
         <div class="banner-visual-card">
           <svg width="28" height="20" viewBox="0 0 28 20"><rect width="28" height="20" rx="5" fill="#ff0000"/><polygon points="11,6 19,10 11,14" fill="#fff"/></svg>
-          <div class="bv-title" style="color:#202124;">Premium Lite</div>
+          <div>
+            <div class="bv-title" style="color:#202124;">${title}</div>
+            ${sub ? `<div class="bv-sub" style="color:#5f6368;">${sub}</div>` : ''}
+          </div>
         </div>
       `;
     case 'health':
       return `
         <div class="banner-visual-plain" style="color:#fff;">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="#ea4335"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-          <div class="bv-title" style="font-size:17px;font-weight:500;">Google Health</div>
+          <div class="bv-title" style="font-size:17px;font-weight:500;">${title}</div>
         </div>
       `;
     case 'home':
       return `
         <div class="banner-visual-card">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="#1a73e8"><path d="M12 3L2 12h3v8h14v-8h3L12 3zm0 11.5a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>
-          <div class="bv-title" style="color:#202124;">Google Home</div>
+          <div class="bv-title" style="color:#202124;">${title}</div>
         </div>
       `;
     case 'gemini':
       return `
         <div class="banner-visual-plain" style="color:#fff;">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="#8ab4f8"><path d="M12 2l2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3L12 2z"/></svg>
-          <div class="bv-title" style="font-size:20px;font-weight:500;">Gemini</div>
+          <div class="bv-title" style="font-size:20px;font-weight:500;">${title}</div>
         </div>
       `;
     case 'storage':
@@ -265,7 +299,7 @@ function buildBannerInner(b) {
       return `
         <div class="banner-visual-card">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
-          <div class="bv-title" style="color:#202124;">2 TB ストレージ</div>
+          <div class="bv-title" style="color:#202124;">${title}</div>
         </div>
       `;
   }
@@ -564,7 +598,8 @@ function closeModal() {
 
 function applyOverrideFromModal(newStatus, newRemaining) {
   if (!state.selectedBenefitId) return;
-  const ov = state.userOverrides[state.selectedBenefitId] || {};
+  const key = getOverrideKey(state.selectedBenefitId);
+  const ov = state.userOverrides[key] || {};
   if (newStatus) {
     ov.status = newStatus;
     if (newStatus === 'claimed' || newStatus === 'expiring') {
@@ -576,7 +611,7 @@ function applyOverrideFromModal(newStatus, newRemaining) {
   if (typeof newRemaining === 'number' && !Number.isNaN(newRemaining) && newRemaining >= 0) {
     ov.remaining = newRemaining;
   }
-  state.userOverrides[state.selectedBenefitId] = ov;
+  state.userOverrides[key] = ov;
   saveUserState();
   renderAll();
   const updated = getPlanBenefits().find((item) => item.id === state.selectedBenefitId);

@@ -634,6 +634,10 @@ button.kpi-card:hover {
   background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
 }
 
+.banner-deep-think {
+  background: radial-gradient(circle at 25% 25%, #312e81 0%, #1e1b4b 55%, #090d1f 100%);
+}
+
 .banner-yt-lite {
   background: linear-gradient(135deg, #fce8e6 0%, #f8f9fa 55%, #eef2f6 100%);
 }
