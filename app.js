@@ -19,6 +19,7 @@ const state = {
 
 const els = {
   planSelect: document.getElementById('planSelect'),
+  planBadgeLabel: document.getElementById('planBadgeLabel'),
   mobileMenuBtn: document.getElementById('mobileMenuBtn'),
   sidebar: document.getElementById('sidebar'),
   navItems: document.querySelectorAll('.nav-item'),
@@ -341,6 +342,9 @@ function renderHeaderAndNav(planBenefits) {
   );
 
   els.planSelect.value = state.plan;
+  if (els.planBadgeLabel && els.planSelect.selectedIndex >= 0) {
+    els.planBadgeLabel.textContent = els.planSelect.options[els.planSelect.selectedIndex].text;
+  }
   els.navUnclaimedBadge.textContent = unclaimed.length;
   els.navUnclaimedBadge.hidden = unclaimed.length === 0;
 

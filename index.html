@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <!-- ヘッダー -->
@@ -23,6 +23,10 @@
         <span class="one-wordmark">One</span>
       </a>
       <div class="plan-dropdown-wrap">
+        <span class="plan-badge-display" aria-hidden="true">
+          <span id="planBadgeLabel">AI Pro</span>
+          <svg class="plan-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+        </span>
         <select id="planSelect" class="plan-badge-select" aria-label="契約プランを選択">
           <option value="ai-plus">AI Plus</option>
           <option value="ai-pro" selected>AI Pro</option>
@@ -285,6 +289,6 @@
   <!-- トースト通知 -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
