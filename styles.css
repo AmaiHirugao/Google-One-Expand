@@ -385,8 +385,9 @@ button.kpi-card:hover {
 
 .card-banner {
   position: relative;
-  height: 68px;
-  padding: 8px 10px;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
