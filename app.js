@@ -213,22 +213,29 @@ function renderGrid(planBenefits) {
 
     const expiryText =
       typeof b.expiryDays === 'number' ? `残り ${b.expiryDays} 日` : '期限なし';
+    const bannerStyle = b.image ? `style="background-image: url('${b.image}')"` : '';
+    const bannerClass = `card-banner banner-${b.category || 'standard'}`;
 
     card.innerHTML = `
-      <div>
+      <div class="${bannerClass}" ${bannerStyle}>
         <div class="card-top">
           <span class="status-badge ${statusMeta.cls}">${statusMeta.label}</span>
           ${b.isHidden ? '<span class="hidden-badge">隠れ特典</span>' : ''}
         </div>
-        <h2 class="card-title" style="margin-top: 8px;">${b.title}</h2>
-        <p class="card-sub">${b.subtitle}</p>
-        <p class="card-desc" style="margin-top: 6px;">${b.description}</p>
+        ${!b.image ? `<span class="card-banner-label">${b.provider}</span>` : ''}
       </div>
-      <div>
-        ${meterHtml}
-        <div class="card-footer" style="margin-top: 8px;">
-          <span>${b.provider} • ${expiryText}</span>
-          <span class="card-action">詳細 →</span>
+      <div class="card-body">
+        <div>
+          <h2 class="card-title">${b.title}</h2>
+          <p class="card-sub">${b.subtitle}</p>
+          <p class="card-desc" style="margin-top: 4px;">${b.description}</p>
+        </div>
+        <div>
+          ${meterHtml}
+          <div class="card-footer" style="margin-top: 6px;">
+            <span>${expiryText}</span>
+            <span class="card-action">詳細 →</span>
+          </div>
         </div>
       </div>
     `;
