@@ -1,0 +1,184 @@
+{
+  "schemaVersion": "1.0.0",
+  "lastUpdated": "2026-12-02T09:00:00Z",
+  "plans": [
+    {
+      "id": "ai-plus",
+      "name": "Google AI Plus",
+      "priceJpy": 1200,
+      "badge": "AI Plus"
+    },
+    {
+      "id": "ai-pro",
+      "name": "Google AI Pro",
+      "priceJpy": 2900,
+      "badge": "AI Pro"
+    },
+    {
+      "id": "ai-ultra",
+      "name": "Google AI Ultra",
+      "priceJpy": 36400,
+      "badge": "AI Ultra"
+    }
+  ],
+  "benefits": [
+    {
+      "id": "colab-gpu",
+      "title": "Google Colab GPU 利用枠",
+      "subtitle": "200 CU/月 • A100 / L4 / T4",
+      "category": "credit",
+      "isHidden": true,
+      "plans": ["ai-pro", "ai-ultra"],
+      "provider": "colab.research.google.com",
+      "claimUrl": "https://colab.research.google.com/",
+      "docsUrl": "https://one.google.com/about/google-ai-plans/",
+      "defaultStatus": "active",
+      "resource": {
+        "unit": "CU",
+        "total": 200,
+        "remaining": 142,
+        "currency": null,
+        "resetCycle": "monthly"
+      },
+      "expiryDays": 18,
+      "description": "Google AI Pro 特典として毎月 200 コンピューティングユニットを付与。A100 / L4 / T4 GPU や google-colab-cli で利用可能です。",
+      "howToClaim": "Colab ランタイム接続時に Google AI 契約アカウントでログインすると自動適用されます。"
+    },
+    {
+      "id": "dev-genai-cloud-credit",
+      "title": "Gen AI & Cloud クレジット",
+      "subtitle": "$10 / 月 • Google Developer Program",
+      "category": "developer",
+      "isHidden": true,
+      "plans": ["ai-pro", "ai-ultra"],
+      "provider": "me.developers.google.com",
+      "claimUrl": "https://me.developers.google.com/benefits",
+      "docsUrl": "https://developers.google.com/profile/help/benefits?hl=ja",
+      "defaultStatus": "unclaimed",
+      "resource": {
+        "unit": "USD",
+        "total": 40,
+        "remaining": 40,
+        "currency": "$",
+        "resetCycle": "monthly"
+      },
+      "expiryDays": 25,
+      "description": "毎月 $10 分の Gen AI & Google Cloud クレジット。未請求のまま数ヶ月分眠っているケースが多いため、Billing Account への適用が必要です。",
+      "howToClaim": "me.developers.google.com/benefits を開き、請求先アカウント（Billing account）を選択して Apply をクリックします。"
+    },
+    {
+      "id": "ai-studio-gemini-api",
+      "title": "Gemini API (AI Studio) 利用枠",
+      "subtitle": "実験・開発用クレジット枠",
+      "category": "developer",
+      "isHidden": true,
+      "plans": ["ai-plus", "ai-pro", "ai-ultra"],
+      "provider": "aistudio.google.com",
+      "claimUrl": "https://aistudio.google.com/",
+      "docsUrl": "https://ai.google.dev/",
+      "defaultStatus": "active",
+      "resource": {
+        "unit": "USD",
+        "total": 20,
+        "remaining": 14.5,
+        "currency": "$",
+        "resetCycle": "monthly"
+      },
+      "expiryDays": 12,
+      "description": "Google AI Studio からの Gemini API 呼び出しや実験プロジェクトに適用される利用枠です。",
+      "howToClaim": "Google AI Studio で API キーを発行し、対象の Cloud プロジェクトに紐づけます。"
+    },
+    {
+      "id": "google-flow-credits",
+      "title": "Google Flow / Veo クレジット",
+      "subtitle": "動画・クリエイティブ生成枠",
+      "category": "credit",
+      "isHidden": true,
+      "plans": ["ai-pro", "ai-ultra"],
+      "provider": "labs.google",
+      "claimUrl": "https://labs.google/fx",
+      "docsUrl": "https://gemini.google/jp/subscriptions/?hl=ja",
+      "defaultStatus": "unclaimed",
+      "resource": {
+        "unit": "Credits",
+        "total": 1000,
+        "remaining": 1000,
+        "currency": null,
+        "resetCycle": "monthly"
+      },
+      "expiryDays": 28,
+      "description": "AI 映像制作ツール Flow や Veo での動画生成に使える月次クレジット枠です。",
+      "howToClaim": "Google Labs (Flow) にログインして特典クレジットを有効化します。"
+    },
+    {
+      "id": "cloud-storage-2tb",
+      "title": "Google One ストレージ (2TB)",
+      "subtitle": "ドライブ・フォト・Gmail 共通",
+      "category": "standard",
+      "isHidden": false,
+      "plans": ["ai-plus", "ai-pro", "ai-ultra"],
+      "provider": "one.google.com",
+      "claimUrl": "https://one.google.com/storage",
+      "docsUrl": "https://one.google.com/about",
+      "defaultStatus": "claimed",
+      "resource": {
+        "unit": "GB",
+        "total": 2048,
+        "remaining": 1620,
+        "currency": null,
+        "resetCycle": "none"
+      },
+      "expiryDays": null,
+      "description": "Google フォト、Google ドライブ、Gmail で共有される大容量クラウドストレージです。",
+      "howToClaim": "プラン契約と同時に自動適用されます。"
+    },
+    {
+      "id": "youtube-premium-lite",
+      "title": "YouTube Premium Lite",
+      "subtitle": "個人プラン特典",
+      "category": "standard",
+      "isHidden": false,
+      "plans": ["ai-pro", "ai-ultra"],
+      "provider": "one.google.com",
+      "claimUrl": "https://one.google.com/benefits",
+      "docsUrl": "https://one.google.com/benefits",
+      "defaultStatus": "unclaimed",
+      "resource": null,
+      "expiryDays": 45,
+      "description": "ほとんどの動画を広告なしで、オフラインでもバックグラウンドでも再生できる特典です。",
+      "howToClaim": "Google One の特典ページから「詳細」→「有効にする」を選択します。"
+    },
+    {
+      "id": "google-health-premium",
+      "title": "Google Health Premium",
+      "subtitle": "Gemini 搭載ヘルスコーチ",
+      "category": "standard",
+      "isHidden": false,
+      "plans": ["ai-pro", "ai-ultra"],
+      "provider": "one.google.com",
+      "claimUrl": "https://one.google.com/benefits",
+      "docsUrl": "https://one.google.com/benefits",
+      "defaultStatus": "claimed",
+      "resource": null,
+      "expiryDays": null,
+      "description": "Gemini を搭載し、パーソナライズされた健康追跡やコーチング機能を利用できます。",
+      "howToClaim": "Google One 特典画面からアカウントをリンクします。"
+    },
+    {
+      "id": "google-home-premium",
+      "title": "Google Home Premium",
+      "subtitle": "動画履歴保存・スマートホーム",
+      "category": "standard",
+      "isHidden": false,
+      "plans": ["ai-pro", "ai-ultra"],
+      "provider": "one.google.com",
+      "claimUrl": "https://one.google.com/benefits",
+      "docsUrl": "https://one.google.com/benefits",
+      "defaultStatus": "claimed",
+      "resource": null,
+      "expiryDays": null,
+      "description": "対応デバイスで動画履歴の保存期間延長や高度な通知機能を利用できます。",
+      "howToClaim": "Google Home アプリと同一アカウントで自動連携されます。"
+    }
+  ]
+}
