@@ -7,139 +7,219 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- ヘッダー -->
-    <header class="topbar">
-      <div class="topbar-left">
-        <div class="brand">
-          <span class="google-wordmark" aria-label="Google">
-            <span class="g-blue">G</span><span class="g-red">o</span><span class="g-yellow">o</span><span class="g-blue">g</span><span class="g-green">l</span><span class="g-red">e</span>
+  <!-- ヘッダー -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="メニューを開く">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <a href="#benefits" class="brand" id="brandLink">
+        <span class="google-wordmark" aria-label="Google">
+          <span class="g-blue">G</span><span class="g-red">o</span><span class="g-yellow">o</span><span class="g-blue">g</span><span class="g-green">l</span><span class="g-red">e</span>
+        </span>
+        <span class="one-wordmark">One</span>
+      </a>
+      <div class="plan-dropdown-wrap">
+        <select id="planSelect" class="plan-badge-select" aria-label="契約プランを選択">
+          <option value="ai-plus">AI Plus</option>
+          <option value="ai-pro" selected>AI Pro</option>
+          <option value="ai-ultra">AI Ultra</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <button class="icon-btn" id="helpBtn" title="このダッシュボードについて" aria-label="ヘルプ">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><circle cx="12" cy="17" r=".8" fill="currentColor"/></svg>
+      </button>
+      <button class="icon-btn" id="settingsBtn" title="設定・状態リセット" aria-label="設定">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <button class="sync-btn" id="syncBtn">
+        <svg class="sync-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+        <span>残高を同期</span>
+      </button>
+      <div class="avatar-ring" title="Google AI メンバー">
+        <div class="avatar-inner">AI</div>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- 左サイドバー（Google One 準拠） -->
+    <aside class="sidebar" id="sidebar">
+      <nav class="side-nav" aria-label="メインメニュー">
+        <button class="nav-item" data-nav="home">
+          <span class="nav-left">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"/></svg>
+            <span>ホーム</span>
           </span>
-          <span class="one-wordmark">One</span>
-        </div>
-        <div class="plan-switcher" role="group" aria-label="プラン選択">
-          <button class="plan-btn" data-plan="ai-plus">AI Plus</button>
-          <button class="plan-btn active" data-plan="ai-pro">AI Pro</button>
-          <button class="plan-btn" data-plan="ai-ultra">AI Ultra</button>
-        </div>
-      </div>
-
-      <div class="topbar-right">
-        <span class="last-updated" id="lastUpdatedLabel">カタログ更新: --</span>
-        <button class="btn-outline" id="resetStateBtn" title="ローカルの受取状態を初期化">リセット</button>
-        <button class="btn-primary" id="syncBtn">
-          <span class="sync-icon" aria-hidden="true">↻</span> 残高を同期
-        </button>
-        <div class="avatar" title="Google AI メンバー">AI</div>
-      </div>
-    </header>
-
-    <!-- メインコンテンツ（デスクトップは1画面・スクロールなし） -->
-    <main class="dashboard">
-      <div class="page-head">
-        <div>
-          <h1 id="pageTitle">ホーム（Google AI Pro 概要）</h1>
-          <p class="subtitle" id="pageSubtitle">現在のプラン: Google AI Pro（月額 ¥2,900）— 未受取特典や期限間近のクレジットを一目で確認</p>
-        </div>
-        <div class="total-badge" id="totalSummaryBadge">利用可能な特典 -- 個（未受取 -- 件）</div>
-      </div>
-
-      <!-- サマリーKPI 4カード -->
-      <section class="kpi-grid" aria-label="サマリー">
-        <button class="kpi-card kpi-amber" id="kpiUnclaimedCard" type="button">
-          <div class="kpi-top">
-            <span class="kpi-label">未受取クレジット</span>
-            <span class="kpi-pill" id="kpiUnclaimedCount">0件</span>
-          </div>
-          <div class="kpi-value" id="kpiUnclaimedAmount">$0.00</div>
-          <div class="kpi-hint">クリックで未受取を表示 →</div>
         </button>
 
-        <div class="kpi-card kpi-neutral">
-          <div class="kpi-top">
-            <span class="kpi-label">Colab GPU 残量</span>
-            <span class="kpi-percent kpi-green" id="kpiColabPercent">0%</span>
-          </div>
-          <div class="kpi-value-row">
-            <span class="kpi-value" id="kpiColabValue">0</span>
-            <span class="kpi-unit" id="kpiColabUnit">/ 200 CU</span>
-          </div>
-          <div class="progress-track">
-            <div class="progress-fill fill-amber" id="kpiColabBar" style="width: 0%"></div>
-          </div>
-        </div>
-
-        <button class="kpi-card kpi-rose" id="kpiExpiringCard" type="button">
-          <div class="kpi-top">
-            <span class="kpi-label">30日以内に失効 / 更新</span>
-            <span class="kpi-pill pill-danger">要注意</span>
-          </div>
-          <div class="kpi-value" id="kpiExpiringCount">0 件</div>
-          <div class="kpi-hint">期限が近い順に確認 →</div>
+        <button class="nav-item" data-nav="storage">
+          <span class="nav-left">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+            <span>ストレージ</span>
+          </span>
         </button>
 
-        <div class="kpi-card kpi-neutral">
-          <div class="kpi-top">
-            <span class="kpi-label">特典の受取状況</span>
-            <span class="kpi-percent kpi-blue" id="kpiClaimedPercent">0%</span>
-          </div>
-          <div class="kpi-value-row">
-            <span class="kpi-value" id="kpiClaimedValue">0</span>
-            <span class="kpi-unit" id="kpiClaimedTotal">/ 0 件</span>
-          </div>
-          <div class="progress-track">
-            <div class="progress-fill fill-blue" id="kpiClaimedBar" style="width: 0%"></div>
-          </div>
-        </div>
-      </section>
+        <button class="nav-item active" data-nav="benefits">
+          <span class="nav-left">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>特典</span>
+          </span>
+          <span class="nav-badge" id="navUnclaimedBadge">4</span>
+        </button>
 
-      <!-- フィルタ＆ソートバー -->
-      <section class="filter-bar" aria-label="フィルタ">
-        <div class="filter-pills" id="categoryPills">
-          <button class="pill active" data-category="all">すべて</button>
-          <button class="pill" data-category="credit">クレジット・利用枠</button>
-          <button class="pill" data-category="developer">開発者・Cloud</button>
-          <button class="pill" data-category="standard">Google One標準特典</button>
-        </div>
-        <div class="filter-controls">
-          <select id="statusFilter" aria-label="ステータス絞り込み">
-            <option value="all">ステータス: すべて</option>
-            <option value="unclaimed">未受取のみ</option>
-            <option value="active">利用中のみ</option>
-            <option value="claimed">受取済のみ</option>
-          </select>
-          <select id="sortSelect" aria-label="並び替え">
-            <option value="expiry">並び替え: 期限が近い順</option>
-            <option value="hidden">並び替え: 隠れ特典優先</option>
-            <option value="default">並び替え: 標準順</option>
-          </select>
-        </div>
-      </section>
+        <button class="nav-item" data-nav="family">
+          <span class="nav-left">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span>メンバーの管理</span>
+          </span>
+        </button>
 
-      <!-- 特典カードグリッド -->
-      <section class="benefits-grid" id="benefitsGrid" aria-label="特典一覧">
-        <!-- JSで動的描画 -->
-      </section>
+        <div class="nav-divider"></div>
+
+        <button class="nav-item" data-nav="google-ai">
+          <span class="nav-left">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.1 6.9L21 11l-6.9 2.1L12 20l-2.1-6.9L3 11l6.9-2.1L12 2z"/></svg>
+            <span>Google AI</span>
+          </span>
+          <span class="nav-tag">クレジット</span>
+        </button>
+      </nav>
+
+      <footer class="sidebar-footer">
+        <a href="https://github.com/AmaiHirugao/Google-One-Expand/issues" target="_blank" rel="noopener noreferrer">フィードバックを送信</a>
+        <a href="https://policies.google.com/privacy?hl=ja" target="_blank" rel="noopener noreferrer">プライバシー ポリシー</a>
+        <a href="https://one.google.com/terms-of-service?hl=ja" target="_blank" rel="noopener noreferrer">利用規約</a>
+      </footer>
+    </aside>
+
+    <!-- メインコンテンツ -->
+    <main class="main-content">
+      <div class="content-container">
+        <!-- ページ見出し -->
+        <div class="page-head">
+          <div>
+            <h1 id="pageTitle">現在利用可能な特典</h1>
+            <p class="page-subtitle" id="pageSubtitle">Google One標準特典に加え、Google AI Proに含まれる開発者・クレジット系特典を一括管理</p>
+          </div>
+          <div class="total-count" id="totalSummaryText">利用可能な特典 11 個（未受取 4 件）</div>
+        </div>
+
+        <!-- リソース・未受取サマリー帯（4カード） -->
+        <section class="kpi-grid" aria-label="リソース・未受取サマリー">
+          <button class="kpi-card kpi-amber" id="kpiUnclaimedCard" type="button">
+            <div class="kpi-top">
+              <span class="kpi-label">未受取クレジット</span>
+              <span class="kpi-chip chip-amber" id="kpiUnclaimedCount">4件</span>
+            </div>
+            <div class="kpi-value" id="kpiUnclaimedAmount">$40.00</div>
+            <div class="kpi-hint">クリックで未受取を表示 →</div>
+          </button>
+
+          <button class="kpi-card kpi-neutral" id="kpiColabCard" type="button">
+            <div class="kpi-top">
+              <span class="kpi-label">Colab GPU 残量</span>
+              <span class="kpi-percent text-green" id="kpiColabPercent">71%</span>
+            </div>
+            <div class="kpi-value-row">
+              <span class="kpi-value" id="kpiColabValue">142</span>
+              <span class="kpi-unit" id="kpiColabUnit">/ 200 CU</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill fill-amber" id="kpiColabBar" style="width: 71%"></div>
+            </div>
+          </button>
+
+          <button class="kpi-card kpi-rose" id="kpiExpiringCard" type="button">
+            <div class="kpi-top">
+              <span class="kpi-label">30日以内に失効/更新</span>
+              <span class="kpi-chip chip-danger">要注意</span>
+            </div>
+            <div class="kpi-value" id="kpiExpiringCount">4 件</div>
+            <div class="kpi-hint">期限が近い順に確認 →</div>
+          </button>
+
+          <div class="kpi-card kpi-neutral">
+            <div class="kpi-top">
+              <span class="kpi-label">特典の受取状況</span>
+              <span class="kpi-percent text-blue" id="kpiClaimedPercent">64%</span>
+            </div>
+            <div class="kpi-value-row">
+              <span class="kpi-value" id="kpiClaimedValue">7</span>
+              <span class="kpi-unit" id="kpiClaimedTotal">/ 11 件</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill fill-blue" id="kpiClaimedBar" style="width: 64%"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- フィルタ＆ソート帯 -->
+        <section class="filter-bar" aria-label="特典の絞り込みと並び替え">
+          <div class="filter-pills" id="categoryPills">
+            <button class="filter-pill active" data-category="all">すべて</button>
+            <button class="filter-pill" data-category="credit">クレジット・利用枠</button>
+            <button class="filter-pill" data-category="developer">開発者・Cloud</button>
+            <button class="filter-pill" data-category="standard">Google One標準特典</button>
+          </div>
+          <div class="filter-selects">
+            <select id="statusFilter" class="filter-select" aria-label="ステータスで絞り込み">
+              <option value="all">ステータス: すべて</option>
+              <option value="unclaimed">ステータス: 未受取・一部未請求</option>
+              <option value="expiring">ステータス: 利用中・期限間近</option>
+              <option value="claimed">ステータス: 受取済み・利用中</option>
+            </select>
+            <select id="sortSelect" class="filter-select" aria-label="並び替え">
+              <option value="recommend">並び替え: おすすめ順</option>
+              <option value="expiry">並び替え: 期限が近い順</option>
+              <option value="unclaimed">並び替え: 未受取優先</option>
+            </select>
+          </div>
+        </section>
+
+        <!-- ビュー専用コンテキストバナー（ホーム・ストレージ・Google AI等） -->
+        <div class="context-banner" id="contextBanner" hidden>
+          <span id="contextBannerText">「ホーム」プレビュー：Google Oneホーム画面からも未受取クレジットを即確認できる構成案です。</span>
+          <button class="btn-outline-pill" id="backToAllBtn" type="button">全特典に戻る</button>
+        </div>
+
+        <!-- 3カラム拡張カードグリッド -->
+        <section class="benefits-grid" id="benefitsGrid" aria-label="特典カード一覧">
+          <!-- JSで描画 -->
+        </section>
+      </div>
     </main>
   </div>
 
-  <!-- 詳細・編集モーダル -->
+  <!-- 詳細・操作モーダル -->
   <div class="modal-backdrop" id="detailModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-      <div class="modal-header">
-        <div>
-          <div class="modal-badges" id="modalBadges"></div>
-          <h2 id="modalTitle">特典タイトル</h2>
-          <p class="modal-provider" id="modalProvider"></p>
+      <div class="modal-banner-slot" id="modalBannerSlot"></div>
+      <div class="modal-content">
+        <div class="modal-header">
+          <div>
+            <p class="modal-subline" id="modalSubline"></p>
+            <h2 id="modalTitle">特典名</h2>
+          </div>
+          <button class="modal-close" id="closeModalBtn" aria-label="閉じる">✕</button>
         </div>
-        <button class="modal-close" id="closeModalBtn" aria-label="閉じる">✕</button>
-      </div>
 
-      <div class="modal-body">
         <p class="modal-desc" id="modalDesc"></p>
+
+        <!-- 未請求クレジット一括適用ボックス（対象カードのみ） -->
+        <div class="modal-action-callout" id="modalQuickClaimBox" hidden>
+          <div>
+            <strong id="modalQuickClaimTitle">未請求分を適用してシミュレーション</strong>
+            <p id="modalQuickClaimDesc"></p>
+          </div>
+          <button class="btn-blue-pill" id="modalQuickClaimBtn" type="button">適用済みにする</button>
+        </div>
 
         <div class="modal-box">
           <h3>受取・適用方法</h3>
@@ -147,32 +227,63 @@
         </div>
 
         <div class="modal-box">
-          <h3>個人ステータス・残量管理（ブラウザに保存）</h3>
+          <h3>ステータス・残量シミュレーション（ローカル保存）</h3>
           <div class="modal-form-row">
             <label for="modalStatusSelect">受取ステータス</label>
             <select id="modalStatusSelect">
               <option value="unclaimed">未受取</option>
-              <option value="active">利用中</option>
-              <option value="claimed">受取済</option>
+              <option value="partial">一部未請求</option>
+              <option value="expiring">利用中・期限間近</option>
+              <option value="claimed">受取済み・利用中</option>
             </select>
           </div>
-          <div class="modal-form-row" id="modalResourceRow">
-            <label for="modalRemainingInput">残りリソース (<span id="modalResourceUnit"></span>)</label>
-            <div class="resource-input-wrap">
-              <input type="number" id="modalRemainingInput" min="0" step="0.5" />
-              <span class="resource-max" id="modalResourceMax"></span>
+          <div class="modal-resource-controls" id="modalResourceRow">
+            <div class="modal-form-row">
+              <label for="modalRemainingRange">残りリソース (<span id="modalResourceUnit"></span>)</label>
+              <div class="resource-val-display">
+                <input type="number" id="modalRemainingInput" min="0" step="0.1" />
+                <span id="modalResourceMax"></span>
+              </div>
             </div>
+            <input type="range" id="modalRemainingRange" min="0" step="1" class="range-slider" />
           </div>
         </div>
-      </div>
 
-      <div class="modal-footer">
-        <a class="btn-outline" id="modalDocsLink" href="#" target="_blank" rel="noopener noreferrer">公式案内を見る</a>
-        <a class="btn-primary" id="modalClaimLink" href="#" target="_blank" rel="noopener noreferrer">受取ページを開く ↗</a>
+        <div class="modal-footer">
+          <a class="btn-outline-pill" id="modalDocsLink" href="#" target="_blank" rel="noopener noreferrer">公式案内</a>
+          <a class="btn-blue-pill" id="modalClaimLink" href="#" target="_blank" rel="noopener noreferrer">公式ページで受け取る ↗</a>
+        </div>
       </div>
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <!-- 設定・ヘルプモーダル -->
+  <div class="modal-backdrop" id="settingsModal" hidden>
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 id="settingsModalTitle">設定・データ管理</h2>
+          <button class="modal-close" id="closeSettingsBtn" aria-label="閉じる">✕</button>
+        </div>
+        <div class="modal-box">
+          <h3>カタログ情報</h3>
+          <p id="catalogMetaText">読み込み中...</p>
+          <p class="text-muted-sm">公式特典ページの変更は定期監視スクリプトで差分検知し、静的JSONカタログへ反映する軽量構成です。</p>
+        </div>
+        <div class="modal-box">
+          <h3>個人データの管理</h3>
+          <p class="text-muted-sm">変更した受取ステータスや残量シミュレーションはブラウザの <code>localStorage</code> にのみ保存されます。</p>
+          <div style="margin-top: 8px;">
+            <button class="btn-danger-outline" id="resetStateBtn" type="button">すべての受取状態・残量を初期状態に戻す</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js?v=4"></script>
 </body>
 </html>
