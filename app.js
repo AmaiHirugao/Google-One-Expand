@@ -85,6 +85,7 @@ function showToast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2600);
 }
+window.showToast = showToast;
 
 function loadUserState() {
   try {
@@ -100,12 +101,15 @@ function loadUserState() {
   }
 }
 
-function saveUserState() {
+function saveUserState(skipRemoteSync = false) {
   try {
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({ plan: state.plan, userOverrides: state.userOverrides })
     );
+    if (!skipRemoteSync && window.GoogleOneAuthSync) {
+      window.GoogleOneAuthSync.pushDashboardState(state.plan, state.userOverrides);
+    }
   } catch (e) {
     console.warn('ローカル状態の保存に失敗:', e);
   }
@@ -632,6 +636,9 @@ async function loadCatalog(isManual = false) {
     state.catalog = await res.json();
     const dt = new Date(state.catalog.lastUpdated);
     els.catalogMetaText.textContent = `スキーマ v${state.catalog.schemaVersion} / 最終更新: ${dt.toLocaleString('ja-JP')}`;
+    if (isManual && window.GoogleOneAuthSync) {
+      await window.GoogleOneAuthSync.pullLatestFromServer();
+    }
     renderAll();
     if (isManual) showToast('最新の特典カタログと残高を同期しました');
   } catch (err) {
@@ -770,6 +777,21 @@ function bindEvents() {
     }
   });
 }
+
+window.GoogleOneDashboard = {
+  getCurrentPlan() {
+    return state.plan;
+  },
+  applyCollectedAccount(account) {
+    if (!account) return;
+    if (account.plan) state.plan = account.plan;
+    if (account.overrides && typeof account.overrides === 'object') {
+      state.userOverrides = { ...state.userOverrides, ...account.overrides };
+    }
+    saveUserState(true);
+    renderAll();
+  },
+};
 
 loadUserState();
 bindEvents();

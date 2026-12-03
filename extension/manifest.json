@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Google One Expand — 特典・残高 同期ブリッジ",
+  "version": "1.0.0",
+  "description": "Google One・Developer Program・Colab・AI Studio のページから未受取クレジットや残CUを抽出し、ダッシュボードへ同期します。",
+  "permissions": ["activeTab", "storage"],
+  "host_permissions": [
+    "https://one.google.com/*",
+    "https://me.developers.google.com/*",
+    "https://colab.research.google.com/*",
+    "https://aistudio.google.com/*",
+    "http://localhost:8787/*",
+    "http://127.0.0.1:8787/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Google One Expand 同期"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://one.google.com/*",
+        "https://me.developers.google.com/*",
+        "https://colab.research.google.com/*",
+        "https://aistudio.google.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
