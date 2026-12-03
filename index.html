@@ -292,7 +292,7 @@
       <div class="modal-content">
         <div class="modal-header">
           <div>
-            <p class="modal-subline">certification ブランチ • Google OAuth &amp; Google Drive 連携</p>
+            <p class="modal-subline">certification ブランチ • 最小権限 Google ログイン &amp; 拡張同期</p>
             <h2 id="authModalTitle">Google 認証・アカウントデータ収集</h2>
           </div>
           <button class="modal-close" id="closeAuthModalBtn" aria-label="閉じる">✕</button>
@@ -305,58 +305,58 @@
             <div>
               <strong id="authProfileName">ユーザー名</strong>
               <p class="text-muted-sm" id="authProfileEmail">user@gmail.com</p>
-              <p class="text-muted-sm" id="authProfileMeta">認証方式: -- / 推定プラン: --</p>
+              <p class="text-muted-sm" id="authProfileMeta">認証方式: -- / プラン: --</p>
             </div>
           </div>
           <button class="btn-outline-pill" id="signOutBtn" type="button">ログアウト</button>
         </div>
 
-        <!-- ローカル Google Drive 同期サーバー状態 -->
+        <!-- ローカル同期サーバー状態 -->
         <div class="modal-box">
           <div class="modal-form-row">
-            <h3>Google Drive 同期サーバー状態</h3>
+            <h3>ローカル同期サーバー状態</h3>
             <span class="server-badge" id="serverStatusBadge">確認中...</span>
           </div>
-          <p class="text-muted-sm" id="serverStorePathText">保存先: Drop/server/drive-store/（Google Drive 同期フォルダ）</p>
+          <p class="text-muted-sm" id="serverStorePathText">保存先: Drop/server/drive-store/</p>
         </div>
 
-        <!-- ① 本番 Google OAuth 2.0 (GIS) 認証 -->
+        <!-- ① 本番 Google OAuth 2.0 (GIS) 認証（最小権限・ワンクリック） -->
         <div class="modal-box">
-          <h3>① Google OAuth 2.0 で実アカウント認証（Google Drive API v3 連携）</h3>
+          <h3>① Google アカウントでワンクリックログイン（最小権限）</h3>
           <p class="text-muted-sm">
-            Google Cloud の OAuth クライアント ID を指定すると、本物の Google ログイン画面からアカウント情報・実ストレージ契約容量（プラン自動推定）を取得し、Google Drive へ状態を保存します。
+            要求する権限は<strong>プロフィール（名前・メール・アイコン）のみ</strong>です。Google Drive へのアクセス権限は一切求めないため、1ステップで安心してログインできます。契約プラン・残高は拡張機能ブリッジから自動取得します。
           </p>
           <div class="auth-input-group">
             <label for="oauthClientIdInput" class="text-muted-sm">Google OAuth Client ID</label>
             <input type="text" id="oauthClientIdInput" class="text-input" placeholder="1234567890-xxxx.apps.googleusercontent.com" />
           </div>
           <div class="auth-btn-row">
-            <button class="btn-blue-pill" id="googleOAuthBtn" type="button">Google でログインしてデータ取得</button>
+            <button class="btn-blue-pill" id="googleOAuthBtn" type="button">Google でワンクリックログイン</button>
           </div>
         </div>
 
         <!-- ② 動作確認用・ローカル検証認証 -->
         <div class="modal-box">
-          <h3>② 即時動作確認（テスト認証 → Google Drive ストアへ収集保存）</h3>
+          <h3>② 即時動作確認（テスト認証 ＆ 拡張機能ワンクリック収集）</h3>
           <p class="text-muted-sm">
-            OAuth Client ID の設定前でも、Google 認証〜ストレージ容量からのプラン自動推定〜Google Drive フォルダへの永続化フローを即テストできます。
+            テスト認証後、拡張機能ブリッジが Google One・Developer Program・Colab から契約プランと残高を収集する流れをワンクリックで確認できます。
           </p>
           <div class="modal-form-row">
             <label for="demoEmailInput">検証メールアドレス</label>
             <input type="email" id="demoEmailInput" class="text-input-sm" value="nankots0410@gmail.com" />
           </div>
           <div class="modal-form-row">
-            <label for="demoQuotaSelect">検証する契約容量（プラン自動判定）</label>
+            <label for="demoQuotaSelect">収集される契約プラン（検証用）</label>
             <select id="demoQuotaSelect">
-              <option value="400">400 GB（→ AI Plus 判定）</option>
-              <option value="2048" selected>2 TB（→ AI Pro 判定）</option>
-              <option value="20480">20 TB（→ AI Ultra 5x 判定）</option>
-              <option value="30720">30 TB（→ AI Ultra 20x 判定）</option>
+              <option value="ai-plus">Google AI Plus</option>
+              <option value="ai-pro" selected>Google AI Pro</option>
+              <option value="ai-ultra-5x">Google AI Ultra (5x)</option>
+              <option value="ai-ultra-20x">Google AI Ultra (20x)</option>
             </select>
           </div>
           <div class="auth-btn-row">
-            <button class="btn-outline-pill" id="demoAuthBtn" type="button">テスト認証でアカウント取得＆保存</button>
-            <button class="btn-outline-pill" id="simulateExtCollectBtn" type="button">拡張機能からの収集データをテスト受信</button>
+            <button class="btn-outline-pill" id="demoAuthBtn" type="button">テスト認証でログイン</button>
+            <button class="btn-outline-pill" id="simulateExtCollectBtn" type="button">拡張機能から一括収集テスト</button>
           </div>
         </div>
 
@@ -374,7 +374,7 @@
   <!-- トースト通知 -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=9"></script>
-  <script src="auth-sync.js?v=9"></script>
+  <script src="app.js?v=10"></script>
+  <script src="auth-sync.js?v=10"></script>
 </body>
 </html>

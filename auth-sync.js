@@ -1,10 +1,9 @@
 /**
- * Google 認証（OAuth 2.0 GIS）・Google Drive API v3・ローカル Google Drive 同期サーバー連携モジュール
+ * Google 認証（最小権限 OAuth 2.0: openid email profile のみ）＆データ収集ブリッジ連携モジュール
  *
- * 1. Google OAuth 2.0 (Token Model) でアカウント情報・実ストレージ容量（Drive API v3）を取得
- * 2. ストレージ契約容量から Google AI プラン（Plus / Pro / Ultra 5x / Ultra 20x）を自動推定
- * 3. ローカル Google Drive 同期サーバー (Drop/server/sync-server.mjs) および Google Drive へ永続保存
- * 4. Chrome 拡張機能 (Drop/extension/) が収集したポータル残高データをリアルタイム反映
+ * - Google Drive へのアクセス権限は一切要求しません（1ステップ・ワンクリック認証）。
+ * - 認証で取得するのはユーザープロフィール（名前・メール・アイコン）のみ。
+ * - 契約プラン・残高・受取状況は Chrome 拡張機能ブリッジ（window.postMessage またはローカル同期サーバー）から取得します。
  */
 
 (function () {
@@ -23,9 +22,6 @@
   };
 
   const dom = {
-    authTriggerBtn: document.getElementById('authTriggerBtn'),
-    authDot: document.getElementById('authDot'),
-    authTriggerText: document.getElementById('authTriggerText'),
     avatarBtn: document.getElementById('avatarBtn'),
     avatarInner: document.getElementById('avatarInner'),
     authModal: document.getElementById('authModal'),
@@ -59,7 +55,6 @@
       if (!raw) return;
       const parsed = JSON.parse(raw);
       authState.clientId = parsed.clientId || '';
-      authState.account = parsed.account || null;
       if (dom.oauthClientIdInput) dom.oauthClientIdInput.value = authState.clientId;
     } catch (e) {
       console.warn('認証設定の読み込みに失敗:', e);
@@ -72,7 +67,6 @@
         AUTH_CONFIG_KEY,
         JSON.stringify({
           clientId: authState.clientId,
-          account: authState.account,
         })
       );
     } catch (e) {
@@ -82,7 +76,6 @@
 
   function applyAccountToDashboard(account) {
     authState.account = account;
-    saveAuthConfig();
     renderAuthUi();
 
     if (account && window.GoogleOneDashboard) {
@@ -94,9 +87,6 @@
     const acc = authState.account;
     if (acc && acc.profile) {
       const initial = (acc.profile.name || acc.profile.email || 'G').slice(0, 1).toUpperCase();
-      dom.authDot.classList.add('connected');
-      dom.authTriggerText.textContent = acc.profile.email.split('@')[0];
-
       const avatarMarkup = acc.profile.picture
         ? `<img src="${acc.profile.picture}" alt="profile" />`
         : initial;
@@ -106,8 +96,9 @@
       dom.authProfileCard.hidden = false;
       dom.authProfileName.textContent = acc.profile.name || acc.profile.email;
       dom.authProfileEmail.textContent = acc.profile.email;
-      const modeLabel = acc.authMode === 'google_oauth' ? 'Google OAuth 2.0' : 'ローカル検証認証';
-      dom.authProfileMeta.textContent = `認証方式: ${modeLabel} / 推定プラン: ${acc.detectedPlan || acc.plan}`;
+      const modeLabel =
+        acc.authMode === 'google_oauth' ? 'Google OAuth (最小権限)' : 'ローカル検証認証';
+      dom.authProfileMeta.textContent = `認証方式: ${modeLabel} / プラン: ${acc.plan || '未収集'}`;
 
       const logs = Array.isArray(acc.collectionLog) ? acc.collectionLog : [];
       if (logs.length === 0) {
@@ -123,8 +114,6 @@
           .join('');
       }
     } else {
-      dom.authDot.classList.remove('connected');
-      dom.authTriggerText.textContent = 'Google 認証';
       dom.avatarInner.textContent = 'AI';
       dom.authProfileCard.hidden = true;
       dom.collectionLogList.innerHTML = '<li class="text-muted-sm">まだ収集履歴はありません。</li>';
@@ -138,9 +127,9 @@
       const data = await res.json();
       authState.serverOnline = Boolean(data.ok);
       authState.driveStoreDir = data.driveStoreDir || '';
-      dom.serverStatusBadge.textContent = 'オンライン（Google Drive 同期中）';
+      dom.serverStatusBadge.textContent = 'オンライン（同期準備完了）';
       dom.serverStatusBadge.className = 'server-badge online';
-      dom.serverStorePathText.textContent = `保存先: ${authState.driveStoreDir}`;
+      dom.serverStorePathText.textContent = `ローカル保存先: ${authState.driveStoreDir}`;
     } catch {
       authState.serverOnline = false;
       dom.serverStatusBadge.textContent = 'オフライン（ブラウザ完結モード）';
@@ -150,74 +139,13 @@
     }
   }
 
-  async function saveStateToGoogleDriveCloud(accessToken, accountData) {
-    try {
-      const searchRes = await fetch(
-        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
-          "name='Google-One-Expand-State.json' and trashed=false"
-        )}&fields=files(id,name)`,
-        { headers: { Authorization: `Bearer ${accessToken}` } }
-      );
-      if (!searchRes.ok) return;
-      const searchJson = await searchRes.json();
-      const existingId = searchJson.files?.[0]?.id;
-
-      const metadata = {
-        name: 'Google-One-Expand-State.json',
-        mimeType: 'application/json',
-      };
-      const form = new FormData();
-      form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
-      form.append('file', new Blob([JSON.stringify(accountData, null, 2)], { type: 'application/json' }));
-
-      const uploadUrl = existingId
-        ? `https://www.googleapis.com/upload/drive/v3/files/${existingId}?uploadType=multipart`
-        : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
-
-      await fetch(uploadUrl, {
-        method: existingId ? 'PATCH' : 'POST',
-        headers: { Authorization: `Bearer ${accessToken}` },
-        body: form,
-      });
-    } catch (err) {
-      console.warn('Google Drive Cloud 保存スキップ:', err.message);
-    }
-  }
-
-  async function fetchGoogleDirectInBrowser(accessToken) {
-    const headers = { Authorization: `Bearer ${accessToken}` };
-    const userRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers });
-    if (!userRes.ok) throw new Error(`Google UserInfo 取得失敗 (HTTP ${userRes.status})`);
-    const userInfo = await userRes.json();
-
-    let storageQuota = null;
-    try {
-      const driveRes = await fetch(
-        'https://www.googleapis.com/drive/v3/about?fields=user,storageQuota',
-        { headers }
-      );
-      if (driveRes.ok) {
-        storageQuota = (await driveRes.json()).storageQuota || null;
-      }
-    } catch {
-      // 権限未許可時は無視
-    }
-
-    const limitGb = storageQuota?.limit ? Number(storageQuota.limit) / 1024 ** 3 : 2048;
-    const usedGb = storageQuota?.usage ? Number(storageQuota.usage) / 1024 ** 3 : 428;
-    const detectedPlan =
-      limitGb >= 25000
-        ? 'ai-ultra-20x'
-        : limitGb >= 15000
-        ? 'ai-ultra-5x'
-        : limitGb >= 1500
-        ? 'ai-pro'
-        : limitGb >= 200
-        ? 'ai-plus'
-        : 'ai-pro';
-
-    const remainingGb = Math.max(0, Math.round(limitGb - usedGb));
-    const isTb = detectedPlan.startsWith('ai-ultra');
+  async function fetchGoogleProfileDirect(accessToken) {
+    const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!res.ok) throw new Error(`Google UserInfo 取得失敗 (HTTP ${res.status})`);
+    const userInfo = await res.json();
+    const currentPlan = window.GoogleOneDashboard?.getCurrentPlan() || 'ai-pro';
 
     return {
       profile: {
@@ -227,21 +155,12 @@
         picture: userInfo.picture || null,
       },
       authMode: 'google_oauth',
-      plan: detectedPlan,
-      detectedPlan,
-      storageQuota,
-      overrides: {
-        [`${detectedPlan}:cloud-storage-2tb`]: {
-          status: 'claimed',
-          remaining: isTb ? Number((remainingGb / 1024).toFixed(1)) : remainingGb,
-          collectedSource: 'Google Drive API v3',
-          collectedAt: new Date().toISOString(),
-        },
-      },
+      plan: currentPlan,
+      overrides: {},
       collectionLog: [
         {
-          source: 'Google OAuth + Drive API (Direct)',
-          summary: `実アカウント取得完了 (推定プラン: ${detectedPlan})`,
+          source: 'Google OAuth (最小権限)',
+          summary: 'ワンクリック認証完了（Drive権限要求なし）',
           at: new Date().toISOString(),
         },
       ],
@@ -264,8 +183,7 @@
 
     const tokenClient = window.google.accounts.oauth2.initTokenClient({
       client_id: clientId,
-      scope:
-        'openid email profile https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.metadata.readonly',
+      scope: 'openid email profile',
       callback: async (tokenResp) => {
         if (tokenResp.error || !tokenResp.access_token) {
           notify(`Google 認証エラー: ${tokenResp.error || 'キャンセルされました'}`);
@@ -284,28 +202,23 @@
             if (!data.ok) throw new Error(data.error);
             account = data.account;
           } else {
-            account = await fetchGoogleDirectInBrowser(tokenResp.access_token);
+            account = await fetchGoogleProfileDirect(tokenResp.access_token);
           }
-          await saveStateToGoogleDriveCloud(tokenResp.access_token, account);
           applyAccountToDashboard(account);
-          notify(`Google 認証完了: ${account.profile.email}（プラン: ${account.plan}）`);
+          window.postMessage({ type: 'GOE_REQUEST_EXTENSION_SYNC', email: account.profile.email }, '*');
+          notify(`ワンクリックログイン完了: ${account.profile.email}`);
         } catch (err) {
-          notify(`データ取得に失敗しました: ${err.message}`);
+          notify(`ログインに失敗しました: ${err.message}`);
         }
       },
     });
 
-    tokenClient.requestAccessToken({ prompt: 'consent' });
+    tokenClient.requestAccessToken({ prompt: '' });
   }
 
   async function runDemoAuth() {
     const email = dom.demoEmailInput.value.trim() || 'nankots0410@gmail.com';
-    const quotaGb = Number(dom.demoQuotaSelect.value || 2048);
-    const usedGb = Math.round(quotaGb * 0.21);
-    const storageQuota = {
-      limit: String(quotaGb * 1024 ** 3),
-      usage: String(usedGb * 1024 ** 3),
-    };
+    const selectedPlan = dom.demoQuotaSelect.value || 'ai-pro';
 
     try {
       let account;
@@ -317,7 +230,7 @@
             demoProfile: {
               name: email.split('@')[0],
               email,
-              storageQuota,
+              plan: selectedPlan,
             },
           }),
         });
@@ -325,32 +238,22 @@
         if (!data.ok) throw new Error(data.error);
         account = data.account;
       } else {
-        const detectedPlan =
-          quotaGb >= 25000
-            ? 'ai-ultra-20x'
-            : quotaGb >= 15000
-            ? 'ai-ultra-5x'
-            : quotaGb >= 1500
-            ? 'ai-pro'
-            : 'ai-plus';
         account = {
           profile: { name: email.split('@')[0], email, picture: null },
           authMode: 'demo_auth',
-          plan: detectedPlan,
-          detectedPlan,
-          storageQuota,
+          plan: selectedPlan,
           overrides: {},
           collectionLog: [
             {
               source: 'ブラウザ検証認証',
-              summary: `アカウント認証完了 (推定プラン: ${detectedPlan})`,
+              summary: `ワンクリック検証ログイン完了 (${selectedPlan})`,
               at: new Date().toISOString(),
             },
           ],
         };
       }
       applyAccountToDashboard(account);
-      notify(`認証完了: ${account.profile.email} → プラン ${account.plan} を自動適用しました`);
+      notify(`ログイン完了: ${account.profile.email}`);
     } catch (err) {
       notify(`テスト認証に失敗: ${err.message}`);
     }
@@ -358,30 +261,36 @@
 
   async function simulateExtensionCollect() {
     if (!authState.account?.profile?.email) {
-      notify('先に「テスト認証」または「Google でログイン」を実行してください');
+      notify('先にログインを実行してください');
       return;
     }
 
-    const plan = window.GoogleOneDashboard?.getCurrentPlan() || authState.account.plan || 'ai-pro';
+    const plan = dom.demoQuotaSelect.value || window.GoogleOneDashboard?.getCurrentPlan() || 'ai-pro';
     const isUltra20 = plan === 'ai-ultra-20x';
     const isUltra5 = plan === 'ai-ultra-5x';
+    const isPlus = plan === 'ai-plus';
 
-    const sampleItems = [
-      {
-        benefitId: 'colab-gpu',
-        status: 'expiring',
-        remaining: isUltra20 ? 1520 : isUltra5 ? 710 : 128,
-      },
-      {
-        benefitId: 'dev-genai-cloud-credit',
-        status: 'partial',
-        unclaimedUsd: isUltra20 ? 200 : isUltra5 ? 80 : 20,
-      },
-      {
-        benefitId: 'youtube-premium-lite',
-        status: 'claimed',
-      },
-    ];
+    const sampleItems = isPlus
+      ? [
+          { benefitId: 'google-flow-credits', status: 'claimed', remaining: 200 },
+          { benefitId: 'cloud-storage-2tb', status: 'claimed', remaining: 310 },
+        ]
+      : [
+          {
+            benefitId: 'colab-gpu',
+            status: 'expiring',
+            remaining: isUltra20 ? 2000 : isUltra5 ? 1000 : 200,
+          },
+          {
+            benefitId: 'dev-genai-cloud-credit',
+            status: 'partial',
+            unclaimedUsd: isUltra20 ? 300 : isUltra5 ? 120 : 30,
+          },
+          {
+            benefitId: 'youtube-premium-lite',
+            status: 'unclaimed',
+          },
+        ];
 
     try {
       if (authState.serverOnline) {
@@ -391,14 +300,14 @@
           body: JSON.stringify({
             email: authState.account.profile.email,
             plan,
-            source: 'Chrome拡張 (me.developers / colab / one.google.com)',
+            source: 'Chrome拡張ブリッジ (one.google / developers / colab)',
             items: sampleItems,
           }),
         });
         const data = await res.json();
         if (!data.ok) throw new Error(data.error);
         applyAccountToDashboard(data.account);
-        notify(`拡張機能から ${data.mergedCount} 件の実残高を収集し Google Drive へ保存しました`);
+        notify(`拡張機能から ${data.mergedCount} 件を一括収集しました (${plan})`);
       } else {
         const overrides = { ...(authState.account.overrides || {}) };
         for (const item of sampleItems) {
@@ -416,13 +325,13 @@
           collectionLog: [
             ...(authState.account.collectionLog || []),
             {
-              source: 'Chrome拡張 (テスト収集)',
-              summary: `${sampleItems.length} 件のポータル残高データを反映`,
+              source: 'Chrome拡張ブリッジ (直接受信)',
+              summary: `${sampleItems.length} 件の契約プラン・残高データを反映`,
               at: new Date().toISOString(),
             },
           ],
         });
-        notify(`${sampleItems.length} 件の収集データをダッシュボードへ反映しました`);
+        notify(`${sampleItems.length} 件の収集データを反映しました`);
       }
     } catch (err) {
       notify(`収集テスト失敗: ${err.message}`);
@@ -436,7 +345,6 @@
       plan,
       overrides,
     };
-    saveAuthConfig();
 
     if (authState.serverOnline) {
       try {
@@ -450,23 +358,18 @@
           }),
         });
       } catch (err) {
-        console.warn('Drive サーバー同期スキップ:', err.message);
+        console.warn('ローカルサーバー同期スキップ:', err.message);
       }
-    }
-
-    if (authState.accessToken) {
-      await saveStateToGoogleDriveCloud(authState.accessToken, authState.account);
     }
   }
 
   async function pullLatestFromServer() {
     await checkSyncServer();
-    if (!authState.serverOnline) return false;
-    const emailQuery = authState.account?.profile?.email
-      ? `?email=${encodeURIComponent(authState.account.profile.email)}`
-      : '';
+    if (!authState.serverOnline || !authState.account?.profile?.email) return false;
     try {
-      const res = await fetch(`${SYNC_SERVER_BASE}/api/account${emailQuery}`);
+      const res = await fetch(
+        `${SYNC_SERVER_BASE}/api/account?email=${encodeURIComponent(authState.account.profile.email)}`
+      );
       if (!res.ok) return false;
       const data = await res.json();
       if (data.ok && data.account) {
@@ -477,6 +380,41 @@
       return false;
     }
     return false;
+  }
+
+  function bindExtensionMessageBridge() {
+    window.addEventListener('message', (event) => {
+      if (event.source !== window || !event.data) return;
+      if (event.data.type === 'GOE_EXTENSION_DATA' && event.data.payload) {
+        const { plan, items, source } = event.data.payload;
+        if (!authState.account) return;
+        const targetPlan = plan || authState.account.plan || 'ai-pro';
+        const overrides = { ...(authState.account.overrides || {}) };
+        for (const item of items || []) {
+          if (!item.benefitId) continue;
+          overrides[`${targetPlan}:${item.benefitId}`] = {
+            ...(overrides[`${targetPlan}:${item.benefitId}`] || {}),
+            status: item.status,
+            remaining: item.remaining,
+            unclaimedUsd: item.unclaimedUsd,
+          };
+        }
+        applyAccountToDashboard({
+          ...authState.account,
+          plan: targetPlan,
+          overrides,
+          collectionLog: [
+            ...(authState.account.collectionLog || []).slice(-19),
+            {
+              source: source || 'Chrome拡張 (直接ブリッジ)',
+              summary: `${(items || []).length} 件をワンクリック同期 (${targetPlan})`,
+              at: new Date().toISOString(),
+            },
+          ],
+        });
+        notify(`Chrome 拡張から最新データを同期しました (${targetPlan})`);
+      }
+    });
   }
 
   function openAuthModal() {
@@ -490,7 +428,6 @@
   }
 
   function bindAuthEvents() {
-    dom.authTriggerBtn.addEventListener('click', openAuthModal);
     dom.avatarBtn.addEventListener('click', openAuthModal);
     dom.closeAuthModalBtn.addEventListener('click', closeAuthModal);
     dom.authModal.addEventListener('click', (e) => {
@@ -502,8 +439,10 @@
     dom.signOutBtn.addEventListener('click', () => {
       authState.account = null;
       authState.accessToken = null;
-      saveAuthConfig();
       renderAuthUi();
+      if (window.GoogleOneDashboard) {
+        window.GoogleOneDashboard.refreshView();
+      }
       notify('ログアウトしました');
     });
     document.addEventListener('keydown', (e) => {
@@ -515,14 +454,16 @@
     pushDashboardState,
     pullLatestFromServer,
     openAuthModal,
+    isAuthenticated() {
+      return Boolean(authState.account && authState.account.profile);
+    },
   };
 
   loadAuthConfig();
+  authState.account = null;
+  authState.accessToken = null;
   bindAuthEvents();
+  bindExtensionMessageBridge();
   renderAuthUi();
-  checkSyncServer().then(() => {
-    if (authState.serverOnline) {
-      pullLatestFromServer();
-    }
-  });
+  checkSyncServer();
 })();

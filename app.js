@@ -9,11 +9,11 @@ const STORAGE_KEY = 'google_one_expand_state_v2';
 const state = {
   catalog: null,
   plan: 'ai-pro',
-  nav: 'benefits', // 'home' | 'storage' | 'benefits' | 'family' | 'google-ai'
+  nav: 'benefits',
   category: 'all',
   statusFilter: 'all',
   sortBy: 'recommend',
-  userOverrides: {}, // { [id]: { status, remaining, unclaimedUsd } }
+  userOverrides: {},
   selectedBenefitId: null,
 };
 
@@ -178,9 +178,6 @@ function getStatusMeta(status) {
   }
 }
 
-/**
- * サービス固有の 16:9 バナーHTMLを生成する
- */
 function buildBannerInner(b) {
   if (b.image) {
     return '';
@@ -339,6 +336,10 @@ function formatResourceAmount(res) {
   return `${res.remaining.toLocaleString()} / ${res.total.toLocaleString()} ${res.unit}`;
 }
 
+function isUserAuthenticated() {
+  return Boolean(window.GoogleOneAuthSync && window.GoogleOneAuthSync.isAuthenticated());
+}
+
 function renderHeaderAndNav(planBenefits) {
   const planInfo = state.catalog.plans.find((p) => p.id === state.plan);
   const unclaimed = planBenefits.filter(
@@ -389,10 +390,27 @@ function renderHeaderAndNav(planBenefits) {
     els.contextBanner.hidden = true;
   }
 
-  els.totalSummaryText.textContent = `利用可能な特典 ${planBenefits.length} 個（未受取 ${unclaimed.length} 件）`;
+  els.totalSummaryText.textContent = isUserAuthenticated()
+    ? `利用可能な特典 ${planBenefits.length} 個（未受取 ${unclaimed.length} 件）`
+    : `カタログ上の特典 ${planBenefits.length} 個（Google 認証で個人状況を同期）`;
 }
 
 function renderSummary(planBenefits) {
+  if (!isUserAuthenticated()) {
+    els.kpiUnclaimedCount.textContent = '未認証';
+    els.kpiUnclaimedAmount.textContent = '--';
+    els.kpiColabPercent.textContent = '--';
+    els.kpiColabValue.textContent = '--';
+    els.kpiColabUnit.textContent = '/ 認証後に取得';
+    els.kpiColabBar.style.width = '0%';
+    els.kpiExpiringCount.textContent = '-- 件';
+    els.kpiClaimedPercent.textContent = '--';
+    els.kpiClaimedValue.textContent = '--';
+    els.kpiClaimedTotal.textContent = `/ ${planBenefits.length} 件`;
+    els.kpiClaimedBar.style.width = '0%';
+    return;
+  }
+
   const unclaimed = planBenefits.filter(
     (b) => b.status === 'unclaimed' || b.status === 'partial'
   );
@@ -469,7 +487,14 @@ function renderGrid(planBenefits) {
     card.tabIndex = 0;
 
     let meterHtml = '';
-    if (b.resource) {
+    if (!isUserAuthenticated()) {
+      meterHtml = `
+        <div class="status-only-box">
+          <span class="meter-label">個人残高・受取状況</span>
+          <span class="meter-value">Google 認証後に取得</span>
+        </div>
+      `;
+    } else if (b.resource) {
       const pct = Math.min(100, Math.round((b.resource.remaining / b.resource.total) * 100));
       const fillClass =
         b.resource.barColor === 'red'
@@ -781,6 +806,9 @@ function bindEvents() {
 window.GoogleOneDashboard = {
   getCurrentPlan() {
     return state.plan;
+  },
+  refreshView() {
+    renderAll();
   },
   applyCollectedAccount(account) {
     if (!account) return;

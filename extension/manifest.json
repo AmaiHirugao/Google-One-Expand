@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Google One Expand — 特典・残高 同期ブリッジ",
-  "version": "1.0.0",
-  "description": "Google One・Developer Program・Colab・AI Studio のページから未受取クレジットや残CUを抽出し、ダッシュボードへ同期します。",
+  "name": "Google One Expand — ワンクリック特典・残高 同期ブリッジ",
+  "version": "1.1.0",
+  "description": "Google Drive 権限を求めず、Google One・Developer Program・Colab・AI Studio から契約プランと残高を抽出してダッシュボードへ即時同期します。",
   "permissions": ["activeTab", "storage"],
   "host_permissions": [
     "https://one.google.com/*",
@@ -10,7 +10,8 @@
     "https://colab.research.google.com/*",
     "https://aistudio.google.com/*",
     "http://localhost:8787/*",
-    "http://127.0.0.1:8787/*"
+    "http://127.0.0.1:8787/*",
+    "https://amaihirugao.github.io/*"
   ],
   "action": {
     "default_popup": "popup.html",
@@ -25,6 +26,15 @@
         "https://aistudio.google.com/*"
       ],
       "js": ["content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://localhost:8787/*",
+        "http://127.0.0.1:8787/*",
+        "https://amaihirugao.github.io/Google-One-Expand/*"
+      ],
+      "js": ["dashboard-bridge.js"],
       "run_at": "document_idle"
     }
   ]

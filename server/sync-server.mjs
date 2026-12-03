@@ -1,11 +1,5 @@
 /**
- * Google One Expand — Google認証・データ収集＆Google Drive同期サーバー
- *
- * 動作確認を最優先した最小構成のローカルサーバーです（外部パッケージ不要・Node.js標準モジュールのみ）。
- * 1. Drop/ の静的ファイル配信 (http://localhost:8787)
- * 2. Google OAuth アクセストークンを用いた実アカウント＆実ストレージ容量の取得 (Google API v3)
- * 3. この Google Drive フォルダ内 (Drop/server/drive-store/) へのアカウント別特典・残高データの永続保存
- * 4. Chrome拡張機能 (Drop/extension/) から収集されたポータル実データの受信・マージ
+ * Google One Expand — 最小権限 Google認証・データ収集＆ローカル同期サーバー
  */
 
 import http from 'node:http';
@@ -39,15 +33,6 @@ async function ensureStoreDir() {
 function getAccountFilePath(email) {
   const hash = crypto.createHash('sha256').update(String(email).toLowerCase()).digest('hex').slice(0, 16);
   return path.join(DRIVE_STORE_DIR, `account_${hash}.json`);
-}
-
-function inferPlanFromQuotaBytes(limitBytes) {
-  const gb = Number(limitBytes || 0) / (1024 ** 3);
-  if (gb >= 25000) return 'ai-ultra-20x';
-  if (gb >= 15000) return 'ai-ultra-5x';
-  if (gb >= 1500) return 'ai-pro';
-  if (gb >= 200) return 'ai-plus';
-  return 'ai-pro';
 }
 
 async function loadAccountRecord(email) {
@@ -97,37 +82,20 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-async function fetchGoogleAccountAndQuota(accessToken) {
-  const headers = { Authorization: `Bearer ${accessToken}` };
-
-  const userRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers });
+async function fetchGoogleProfileOnly(accessToken) {
+  const userRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
   if (!userRes.ok) {
     throw new Error(`Google UserInfo API error: HTTP ${userRes.status}`);
   }
   const userInfo = await userRes.json();
 
-  let storageQuota = null;
-  try {
-    const driveRes = await fetch(
-      'https://www.googleapis.com/drive/v3/about?fields=user,storageQuota',
-      { headers }
-    );
-    if (driveRes.ok) {
-      const about = await driveRes.json();
-      storageQuota = about.storageQuota || null;
-    }
-  } catch (err) {
-    console.warn('[WARN] Drive storageQuota 取得スキップ:', err.message);
-  }
-
   return {
-    profile: {
-      sub: userInfo.sub,
-      name: userInfo.name || userInfo.email,
-      email: userInfo.email,
-      picture: userInfo.picture || null,
-    },
-    storageQuota,
+    sub: userInfo.sub,
+    name: userInfo.name || userInfo.email,
+    email: userInfo.email,
+    picture: userInfo.picture || null,
   };
 }
 
@@ -159,24 +127,19 @@ async function handleApi(req, res, parsedUrl) {
     try {
       const body = await readJsonBody(req);
       let profile;
-      let storageQuota = null;
       let authMode = 'google_oauth';
+      let requestedPlan = null;
 
       if (body.accessToken) {
-        const fetched = await fetchGoogleAccountAndQuota(body.accessToken);
-        profile = fetched.profile;
-        storageQuota = fetched.storageQuota;
+        profile = await fetchGoogleProfileOnly(body.accessToken);
       } else if (body.demoProfile && body.demoProfile.email) {
         authMode = 'demo_auth';
+        requestedPlan = body.demoProfile.plan || null;
         profile = {
           sub: 'demo-' + crypto.createHash('md5').update(body.demoProfile.email).digest('hex').slice(0, 8),
           name: body.demoProfile.name || 'Google AI 検証ユーザー',
           email: body.demoProfile.email,
           picture: null,
-        };
-        storageQuota = body.demoProfile.storageQuota || {
-          limit: String(2048 * 1024 ** 3),
-          usage: String(428 * 1024 ** 3),
         };
       } else {
         sendJson(res, 400, { ok: false, error: 'accessToken または demoProfile が必要です' });
@@ -184,36 +147,18 @@ async function handleApi(req, res, parsedUrl) {
       }
 
       const existing = await loadAccountRecord(profile.email);
-      const detectedPlan = storageQuota?.limit
-        ? inferPlanFromQuotaBytes(storageQuota.limit)
-        : existing?.plan || 'ai-pro';
-
-      const overrides = { ...(existing?.overrides || {}) };
-      if (storageQuota?.limit && storageQuota?.usage) {
-        const limitGb = Math.round(Number(storageQuota.limit) / (1024 ** 3));
-        const usedGb = Math.round(Number(storageQuota.usage) / (1024 ** 3));
-        const remainingGb = Math.max(0, limitGb - usedGb);
-        const isTbUnit = detectedPlan.startsWith('ai-ultra');
-        overrides[`${detectedPlan}:cloud-storage-2tb`] = {
-          status: 'claimed',
-          remaining: isTbUnit ? Number((remainingGb / 1024).toFixed(1)) : remainingGb,
-          collectedSource: 'Google Drive API v3',
-          collectedAt: new Date().toISOString(),
-        };
-      }
+      const activePlan = requestedPlan || existing?.plan || 'ai-pro';
 
       const record = await saveAccountRecord({
         profile,
         authMode,
-        plan: existing?.plan || detectedPlan,
-        detectedPlan,
-        storageQuota,
-        overrides,
+        plan: activePlan,
+        overrides: { ...(existing?.overrides || {}) },
         collectionLog: [
           ...(existing?.collectionLog || []).slice(-19),
           {
-            source: authMode === 'google_oauth' ? 'Google OAuth + Drive API' : 'ローカル検証認証',
-            summary: `アカウント認証完了 (推定プラン: ${detectedPlan})`,
+            source: authMode === 'google_oauth' ? 'Google OAuth (最小権限)' : 'ローカル検証認証',
+            summary: `ワンクリックログイン完了（Drive権限要求なし / プラン: ${activePlan}）`,
             at: new Date().toISOString(),
           },
         ],
