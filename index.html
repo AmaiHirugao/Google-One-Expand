@@ -292,7 +292,7 @@
       <div class="modal-content">
         <div class="modal-header">
           <div>
-            <p class="modal-subline">certification ブランチ • 最小権限 Google ログイン &amp; 拡張同期</p>
+            <p class="modal-subline">certification ブランチ • 最小権限 OAuth &amp; ワンクリック全自動同期</p>
             <h2 id="authModalTitle">Google 認証・アカウントデータ収集</h2>
           </div>
           <button class="modal-close" id="closeAuthModalBtn" aria-label="閉じる">✕</button>
@@ -305,19 +305,19 @@
             <div>
               <strong id="authProfileName">ユーザー名</strong>
               <p class="text-muted-sm" id="authProfileEmail">user@gmail.com</p>
-              <p class="text-muted-sm" id="authProfileMeta">認証方式: -- / プラン: --</p>
+              <p class="text-muted-sm" id="authProfileMeta">認証方式: -- / 推定プラン: --</p>
             </div>
           </div>
           <button class="btn-outline-pill" id="signOutBtn" type="button">ログアウト</button>
         </div>
 
-        <!-- ローカル同期サーバー状態 -->
+        <!-- ローカル Google Drive 同期サーバー状態 -->
         <div class="modal-box">
           <div class="modal-form-row">
-            <h3>ローカル同期サーバー状態</h3>
+            <h3>Google Drive 同期サーバー状態</h3>
             <span class="server-badge" id="serverStatusBadge">確認中...</span>
           </div>
-          <p class="text-muted-sm" id="serverStorePathText">保存先: Drop/server/drive-store/</p>
+          <p class="text-muted-sm" id="serverStorePathText">保存先: Drop/server/drive-store/（Google Drive 同期フォルダ）</p>
         </div>
 
         <!-- ① 本番 Google OAuth 2.0 (GIS) 認証（最小権限・ワンクリック） -->
@@ -374,7 +374,7 @@
   <!-- トースト通知 -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=10"></script>
-  <script src="auth-sync.js?v=10"></script>
+  <script src="app.js?v=11"></script>
+  <script src="auth-sync.js?v=11"></script>
 </body>
 </html>

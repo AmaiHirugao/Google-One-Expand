@@ -1,29 +1,110 @@
 /**
- * Google One Expand — ポータル抽出コンテンツスクリプト
- * Google Drive の OAuth 権限を一切要求せず、ユーザーが閲覧している
- * Google One / Developer Program / Colab / AI Studio から契約プランと残高を抽出します。
+ * Google One Expand — ポータル自動抽出コンテンツスクリプト (v2.0.0)
+ *
+ * Google Drive の OAuth 権限を一切要求せず、ログイン中の Google ポータル
+ * （Google One / Developer Program / Colab / AI Studio）の画面から
+ * プロフィール・契約プラン・ストレージ残量・クレジット残高を自動抽出します。
  */
 
-const DEFAULT_SERVER_URL = 'http://localhost:8787';
+/**
+ * ページヘッダーの Google アカウントボタンからプロフィール（名前・メール・アイコン）を抽出する
+ */
+function extractGoogleAccountProfile() {
+  const candidates = document.querySelectorAll(
+    'a[aria-label*="@"], button[aria-label*="@"], [aria-label*="Google アカウント"], [aria-label*="Google Account"]'
+  );
+  for (const el of candidates) {
+    const label = el.getAttribute('aria-label') || '';
+    const emailMatch = label.match(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/);
+    if (!emailMatch) continue;
 
+    const email = emailMatch[1];
+    // "Google アカウント: 山田太郎 (taro@gmail.com)" のような形式から名前を抽出
+    let name = email.split('@')[0];
+    const nameMatch = label.match(/(?:Google\s*(?:アカウント|Account)\s*[:：]\s*)([^\n(（]+)/i);
+    if (nameMatch && nameMatch[1]) {
+      name = nameMatch[1].trim();
+    }
+
+    const img = el.querySelector('img');
+    const picture = img?.src && /^https?:\/\//i.test(img.src) ? img.src : null;
+
+    return { name, email, picture };
+  }
+  return null;
+}
+
+/**
+ * Google One ページの本文から契約プランを検出する
+ */
 function detectPlanFromOnePage(bodyText) {
   if (/Google\s*AI\s*Ultra.*20x|30\s*TB/i.test(bodyText)) return 'ai-ultra-20x';
   if (/Google\s*AI\s*Ultra|20\s*TB/i.test(bodyText)) return 'ai-ultra-5x';
-  if (/Google\s*AI\s*Pro|AI\s*プレミアム|2\s*TB|5\s*TB/i.test(bodyText)) return 'ai-pro';
+  if (/Google\s*AI\s*Pro|AI\s*プレミアム|Google\s*One\s*AI\s*Premium|2\s*TB|5\s*TB/i.test(bodyText)) {
+    return 'ai-pro';
+  }
   if (/Google\s*AI\s*Plus|400\s*GB/i.test(bodyText)) return 'ai-plus';
   return null;
 }
 
+/**
+ * 容量表記を GB 単位へ換算する
+ */
+function toGigabytes(value, unit) {
+  const v = parseFloat(value);
+  if (Number.isNaN(v)) return null;
+  const u = (unit || '').toUpperCase();
+  if (u === 'TB') return v * 1024;
+  if (u === 'MB') return v / 1024;
+  return v;
+}
+
+/**
+ * Google One ストレージ画面から使用量・総容量を抽出する
+ */
+function extractStorageUsage(bodyText) {
+  // 日本語例: "2 TB 中 428.5 GB を使用中" / "200 GB 中 15.2 GB を使用中"
+  const jpMatch = bodyText.match(
+    /(\d+(?:\.\d+)?)\s*(TB|GB)\s*中\s*(\d+(?:\.\d+)?)\s*(TB|GB|MB)/i
+  );
+  if (jpMatch) {
+    const totalGb = toGigabytes(jpMatch[1], jpMatch[2]);
+    const usedGb = toGigabytes(jpMatch[3], jpMatch[4]);
+    if (totalGb && usedGb !== null) {
+      return { totalGb, usedGb, remainingGb: Math.max(0, totalGb - usedGb) };
+    }
+  }
+
+  // 英語・スラッシュ例: "428.5 GB of 2 TB used" / "428 GB / 2 TB"
+  const enMatch = bodyText.match(
+    /(\d+(?:\.\d+)?)\s*(TB|GB|MB)\s*(?:of|\/)\s*(\d+(?:\.\d+)?)\s*(TB|GB)/i
+  );
+  if (enMatch) {
+    const usedGb = toGigabytes(enMatch[1], enMatch[2]);
+    const totalGb = toGigabytes(enMatch[3], enMatch[4]);
+    if (totalGb && usedGb !== null) {
+      return { totalGb, usedGb, remainingGb: Math.max(0, totalGb - usedGb) };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * 現在のページから特典・残高・プラン・プロフィールを抽出する
+ */
 function extractPortalBenefits() {
   const host = location.hostname;
   const bodyText = document.body ? document.body.innerText : '';
   const items = [];
   let detectedPlan = null;
+  const profile = extractGoogleAccountProfile();
 
+  // 1. Google Developer Program (me.developers.google.com/benefits)
   if (host.includes('developers.google.com')) {
     const matches = bodyText.match(/\$(\d+(?:\.\d+)?)\s*monthly\s*Gen\s*AI/gi) || [];
-    const applyButtons = Array.from(document.querySelectorAll('button')).filter(
-      (btn) => /apply|適用/i.test(btn.textContent || '') && !btn.disabled
+    const applyButtons = Array.from(document.querySelectorAll('button, a[role="button"]')).filter(
+      (btn) => /^\s*(apply|適用|claim|受け取る)\s*$/i.test((btn.textContent || '').trim()) && !btn.disabled
     );
     if (matches.length > 0 || applyButtons.length > 0) {
       const unitAmount = matches[0] ? parseFloat(matches[0].replace(/[^0-9.]/g, '')) : 10;
@@ -31,7 +112,7 @@ function extractPortalBenefits() {
       else if (unitAmount >= 40) detectedPlan = 'ai-ultra-5x';
       else detectedPlan = 'ai-pro';
 
-      const unclaimedCount = Math.max(applyButtons.length, matches.length);
+      const unclaimedCount = applyButtons.length > 0 ? applyButtons.length : matches.length;
       items.push({
         benefitId: 'dev-genai-cloud-credit',
         status: unclaimedCount > 0 ? 'partial' : 'claimed',
@@ -40,6 +121,7 @@ function extractPortalBenefits() {
     }
   }
 
+  // 2. Google Colab (colab.research.google.com)
   if (host.includes('colab.research.google.com')) {
     const cuMatch = bodyText.match(
       /(\d+(?:\.\d+)?)\s*(?:\/\s*(\d+))?\s*(?:compute\s*units|コンピューティング\s*ユニット|CU|CCU)/i
@@ -54,6 +136,7 @@ function extractPortalBenefits() {
     }
   }
 
+  // 3. Google AI Studio (aistudio.google.com)
   if (host.includes('aistudio.google.com')) {
     const usdMatch = bodyText.match(/\$(\d+(?:\.\d+)?)\s*(?:remaining|残り|credit)/i);
     if (usdMatch) {
@@ -65,11 +148,34 @@ function extractPortalBenefits() {
     }
   }
 
+  // 4. Google One ページ (one.google.com/benefits, /storage)
   if (host.includes('one.google.com')) {
     detectedPlan = detectPlanFromOnePage(bodyText);
 
+    const storage = extractStorageUsage(bodyText);
+    if (storage) {
+      if (!detectedPlan) {
+        if (storage.totalGb >= 28000) detectedPlan = 'ai-ultra-20x';
+        else if (storage.totalGb >= 18000) detectedPlan = 'ai-ultra-5x';
+        else if (storage.totalGb >= 1800) detectedPlan = 'ai-pro';
+        else if (storage.totalGb >= 350) detectedPlan = 'ai-plus';
+      }
+      // Ultraプランは TB 単位表示、Pro/Plus は GB 単位表示に合わせる
+      const isTbUnit = detectedPlan === 'ai-ultra-5x' || detectedPlan === 'ai-ultra-20x';
+      const remainingValue = isTbUnit
+        ? Math.round((storage.remainingGb / 1024) * 10) / 10
+        : Math.round(storage.remainingGb);
+      items.push({
+        benefitId: 'cloud-storage-2tb',
+        status: 'claimed',
+        remaining: remainingValue,
+      });
+    }
+
     if (/YouTube\s*Premium/i.test(bodyText)) {
-      const active = /有効化済み|利用中|Active/i.test(bodyText);
+      const active = /YouTube\s*Premium[\s\S]{0,120}(?:有効化済み|利用中|Active|ご利用中)/i.test(
+        bodyText
+      );
       items.push({
         benefitId: 'youtube-premium-lite',
         status: active ? 'claimed' : 'unclaimed',
@@ -86,58 +192,36 @@ function extractPortalBenefits() {
   return {
     source: `Chrome拡張 (${host})`,
     url: location.href,
+    profile,
     plan: detectedPlan,
     items,
     collectedAt: new Date().toISOString(),
   };
 }
 
-async function saveAndPush(payload) {
-  if (!payload.items.length && !payload.plan) {
-    return { ok: true, mergedCount: 0, skipped: true };
-  }
-
-  const stored = await chrome.storage.local.get(['serverUrl', 'accountEmail', 'collectedCache']);
-  const cache = stored.collectedCache || { plan: null, items: {} };
-  if (payload.plan) cache.plan = payload.plan;
-  for (const item of payload.items) {
-    cache.items[item.benefitId] = item;
-  }
-  cache.updatedAt = payload.collectedAt;
-  cache.source = payload.source;
-  await chrome.storage.local.set({ collectedCache: cache });
-
-  const serverUrl = (stored.serverUrl || DEFAULT_SERVER_URL).replace(/\/$/, '');
-  try {
-    const res = await fetch(`${serverUrl}/api/extension/collect`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: stored.accountEmail || undefined,
-        plan: payload.plan || cache.plan || undefined,
-        source: payload.source,
-        items: payload.items,
-      }),
-    });
-    return await res.json();
-  } catch {
-    return { ok: true, cachedOnly: true, mergedCount: payload.items.length };
-  }
-}
-
+// バックグラウンド Service Worker からの抽出要求に応答
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (msg?.type === 'SCAN_AND_SYNC') {
-    const payload = extractPortalBenefits();
-    saveAndPush(payload)
-      .then((result) => sendResponse({ ok: true, payload, result }))
-      .catch((err) => sendResponse({ ok: false, error: err.message, payload }));
+  if (msg?.type === 'EXTRACT_ONLY' || msg?.type === 'SCAN_AND_SYNC') {
+    try {
+      const payload = extractPortalBenefits();
+      if (msg.type === 'SCAN_AND_SYNC') {
+        chrome.runtime.sendMessage({ type: 'CONTENT_PASSIVE_UPDATE', payload }, (res) => {
+          sendResponse({ ok: true, payload, result: res });
+        });
+        return true;
+      }
+      sendResponse({ ok: true, payload });
+    } catch (err) {
+      sendResponse({ ok: false, error: err.message });
+    }
     return true;
   }
 });
 
+// ユーザーが通常閲覧した際も自動で最新情報をバックグラウンドキャッシュへ反映
 setTimeout(() => {
   const payload = extractPortalBenefits();
-  if (payload.items.length > 0 || payload.plan) {
-    saveAndPush(payload).catch(() => {});
+  if (payload.items.length > 0 || payload.plan || payload.profile?.email) {
+    chrome.runtime.sendMessage({ type: 'CONTENT_PASSIVE_UPDATE', payload }).catch(() => {});
   }
-}, 2500);
+}, 2800);

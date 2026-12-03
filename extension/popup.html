@@ -3,58 +3,125 @@
 <head>
   <meta charset="UTF-8" />
   <style>
+    * { box-sizing: border-box; }
     body {
-      width: 300px;
+      width: 320px;
       font-family: -apple-system, BlinkMacSystemFont, 'Noto Sans JP', sans-serif;
-      padding: 14px;
+      padding: 16px;
       margin: 0;
       color: #202124;
+      background: #ffffff;
     }
-    h1 { font-size: 14px; margin: 0 0 8px; }
-    label { display: block; font-size: 11px; color: #5f6368; margin-top: 8px; }
-    input {
-      width: 100%;
-      box-sizing: border-box;
-      padding: 6px 8px;
-      border: 1px solid #dadce0;
-      border-radius: 8px;
-      font-size: 12px;
-      margin-top: 3px;
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
     }
-    button {
+    h1 {
+      font-size: 14.5px;
+      margin: 0;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #e8f0fe;
+      color: #1967d2;
+    }
+    .lead {
+      font-size: 11.5px;
+      color: #5f6368;
+      margin: 0 0 12px;
+      line-height: 1.5;
+    }
+    .primary-btn {
       width: 100%;
-      margin-top: 12px;
-      padding: 8px 12px;
+      padding: 10px 14px;
       border: none;
       border-radius: 999px;
       background: #1a73e8;
       color: #fff;
-      font-size: 12.5px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s ease;
+    }
+    .primary-btn:hover { background: #1557b0; }
+    .primary-btn:disabled {
+      background: #aecbfa;
+      cursor: wait;
+    }
+    .secondary-btn {
+      width: 100%;
+      margin-top: 8px;
+      padding: 8px 14px;
+      border: 1px solid #dadce0;
+      border-radius: 999px;
+      background: #fff;
+      color: #1a73e8;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
     }
-    button:hover { background: #1557b0; }
-    .status {
+    .secondary-btn:hover { background: #f8f9fa; }
+    .steps {
+      list-style: none;
+      padding: 0;
+      margin: 12px 0 0;
+      border: 1px solid #e8eaed;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .step-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      font-size: 11.5px;
+      border-bottom: 1px solid #f1f3f4;
+    }
+    .step-item:last-child { border-bottom: none; }
+    .step-name { font-weight: 500; color: #202124; }
+    .step-state { font-size: 11px; color: #5f6368; }
+    .step-state.scanning { color: #1a73e8; font-weight: 600; }
+    .step-state.done { color: #137333; font-weight: 600; }
+    .step-state.needs_login { color: #b06000; }
+    .step-state.error { color: #c5221f; }
+    .summary-box {
       margin-top: 10px;
-      padding: 8px;
-      border-radius: 8px;
+      padding: 9px 10px;
+      border-radius: 10px;
       background: #f8f9fa;
       font-size: 11.5px;
       line-height: 1.45;
       color: #3c4043;
     }
+    .summary-box strong { color: #202124; }
   </style>
 </head>
 <body>
-  <h1>Google One Expand 同期ブリッジ</h1>
-  <label for="serverUrl">同期サーバー URL</label>
-  <input id="serverUrl" type="text" placeholder="http://localhost:8787" />
+  <div class="header">
+    <h1>Google One Expand</h1>
+    <span class="badge">自動巡回 v2.0</span>
+  </div>
+  <p class="lead">
+    ページを手動で開く必要はありません。ワンクリックで全サービスを裏側で自動巡回し、契約プランと特典残高をダッシュボードへ反映します。
+  </p>
 
-  <label for="accountEmail">対象 Google アカウント（任意・空欄で最新セッション）</label>
-  <input id="accountEmail" type="email" placeholder="example@gmail.com" />
+  <button id="autoSyncBtn" class="primary-btn">ワンクリックで全特典を自動同期</button>
+  <button id="openDashboardBtn" class="secondary-btn">ダッシュボードを開く</button>
 
-  <button id="scanBtn">このページの特典・残高を収集して同期</button>
-  <div class="status" id="statusBox">Google One / Developer Program / Colab / AI Studio を開いた状態で押してください。</div>
+  <ul id="stepList" class="steps"></ul>
+  <div id="summaryBox" class="summary-box">準備完了 — ボタンを押すと全サービスを裏側で自動収集します。</div>
+
   <script src="popup.js"></script>
 </body>
 </html>

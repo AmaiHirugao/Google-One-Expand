@@ -19,6 +19,8 @@
     account: null,
     serverOnline: false,
     driveStoreDir: '',
+    extensionReady: false,
+    extensionScanning: false,
   };
 
   const dom = {
@@ -97,7 +99,11 @@
       dom.authProfileName.textContent = acc.profile.name || acc.profile.email;
       dom.authProfileEmail.textContent = acc.profile.email;
       const modeLabel =
-        acc.authMode === 'google_oauth' ? 'Google OAuth (最小権限)' : 'ローカル検証認証';
+        acc.authMode === 'google_oauth'
+          ? 'Google OAuth (最小権限)'
+          : acc.authMode === 'extension_auto'
+            ? 'Chrome拡張 (全自動同期)'
+            : 'ローカル検証認証';
       dom.authProfileMeta.textContent = `認証方式: ${modeLabel} / プラン: ${acc.plan || '未収集'}`;
 
       const logs = Array.isArray(acc.collectionLog) ? acc.collectionLog : [];
@@ -139,6 +145,9 @@
     }
   }
 
+  /**
+   * ブラウザのみで Google UserInfo（プロフィールのみ）を取得
+   */
   async function fetchGoogleProfileDirect(accessToken) {
     const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -167,6 +176,9 @@
     };
   }
 
+  /**
+   * ① ワンクリック Google ログイン（openid email profile のみ・Drive権限要求なし）
+   */
   function startGoogleOAuth() {
     const clientId = dom.oauthClientIdInput.value.trim();
     if (!clientId) {
@@ -205,6 +217,7 @@
             account = await fetchGoogleProfileDirect(tokenResp.access_token);
           }
           applyAccountToDashboard(account);
+          // 拡張機能が導入されていれば即座に最新データを要求
           window.postMessage({ type: 'GOE_REQUEST_EXTENSION_SYNC', email: account.profile.email }, '*');
           notify(`ワンクリックログイン完了: ${account.profile.email}`);
         } catch (err) {
@@ -216,6 +229,9 @@
     tokenClient.requestAccessToken({ prompt: '' });
   }
 
+  /**
+   * ② テスト認証
+   */
   async function runDemoAuth() {
     const email = dom.demoEmailInput.value.trim() || 'nankots0410@gmail.com';
     const selectedPlan = dom.demoQuotaSelect.value || 'ai-pro';
@@ -259,6 +275,9 @@
     }
   }
 
+  /**
+   * 拡張機能ブリッジからの一括収集テスト（契約プラン＋未受取クレジット＋Colab残CU）
+   */
   async function simulateExtensionCollect() {
     if (!authState.account?.profile?.email) {
       notify('先にログインを実行してください');
@@ -382,14 +401,71 @@
     return false;
   }
 
+  /**
+   * Chrome 拡張機能へ全自動バックグラウンドスキャンを依頼する
+   */
+  function triggerExtensionAutoScan() {
+    if (!authState.extensionReady) return false;
+    authState.extensionScanning = true;
+    const syncBtn = document.getElementById('syncBtn');
+    if (syncBtn) syncBtn.classList.add('syncing');
+    window.postMessage({ type: 'GOE_TRIGGER_AUTO_SCAN' }, '*');
+    notify('全サービスを裏側で自動巡回しています...');
+    return true;
+  }
+
+  /**
+   * Chrome 拡張機能からの直接メッセージ (window.postMessage) を受信して即時反映する
+   */
   function bindExtensionMessageBridge() {
     window.addEventListener('message', (event) => {
       if (event.source !== window || !event.data) return;
+
+      if (event.data.type === 'GOE_EXTENSION_READY') {
+        authState.extensionReady = true;
+        return;
+      }
+
+      if (event.data.type === 'GOE_SCAN_PROGRESS' && event.data.payload) {
+        const scan = event.data.payload;
+        authState.extensionReady = true;
+        authState.extensionScanning = Boolean(scan.running);
+        const syncBtn = document.getElementById('syncBtn');
+        if (syncBtn) syncBtn.classList.toggle('syncing', authState.extensionScanning);
+        return;
+      }
+
       if (event.data.type === 'GOE_EXTENSION_DATA' && event.data.payload) {
-        const { plan, items, source } = event.data.payload;
-        if (!authState.account) return;
-        const targetPlan = plan || authState.account.plan || 'ai-pro';
-        const overrides = { ...(authState.account.overrides || {}) };
+        authState.extensionReady = true;
+        const { plan, profile, items, source } = event.data.payload;
+
+        // 未ログイン状態でも、拡張機能がログイン済み Google アカウントを検出していれば自動認証反映
+        let baseAccount = authState.account;
+        if (!baseAccount) {
+          if (!profile?.email && !plan && (!items || items.length === 0)) return;
+          baseAccount = {
+            profile: {
+              name: profile?.name || profile?.email || 'Google ユーザー',
+              email: profile?.email || 'chrome-session@google.com',
+              picture: profile?.picture || null,
+            },
+            authMode: 'extension_auto',
+            plan: plan || 'ai-pro',
+            overrides: {},
+            collectionLog: [],
+          };
+        } else if (profile?.picture && !baseAccount.profile?.picture) {
+          baseAccount = {
+            ...baseAccount,
+            profile: {
+              ...baseAccount.profile,
+              picture: profile.picture,
+            },
+          };
+        }
+
+        const targetPlan = plan || baseAccount.plan || 'ai-pro';
+        const overrides = { ...(baseAccount.overrides || {}) };
         for (const item of items || []) {
           if (!item.benefitId) continue;
           overrides[`${targetPlan}:${item.benefitId}`] = {
@@ -400,19 +476,19 @@
           };
         }
         applyAccountToDashboard({
-          ...authState.account,
+          ...baseAccount,
           plan: targetPlan,
           overrides,
           collectionLog: [
-            ...(authState.account.collectionLog || []).slice(-19),
+            ...(baseAccount.collectionLog || []).slice(-19),
             {
-              source: source || 'Chrome拡張 (直接ブリッジ)',
-              summary: `${(items || []).length} 件をワンクリック同期 (${targetPlan})`,
+              source: source || 'Chrome拡張 (全自動ワンクリック巡回)',
+              summary: `${(items || []).length} 件を自動同期 (${targetPlan})`,
               at: new Date().toISOString(),
             },
           ],
         });
-        notify(`Chrome 拡張から最新データを同期しました (${targetPlan})`);
+        notify(`最新データを自動同期しました (${targetPlan})`);
       }
     });
   }
@@ -453,7 +529,11 @@
   window.GoogleOneAuthSync = {
     pushDashboardState,
     pullLatestFromServer,
+    triggerExtensionAutoScan,
     openAuthModal,
+    isExtensionReady() {
+      return authState.extensionReady;
+    },
     isAuthenticated() {
       return Boolean(authState.account && authState.account.profile);
     },
@@ -464,6 +544,7 @@
   authState.accessToken = null;
   bindAuthEvents();
   bindExtensionMessageBridge();
+  window.postMessage({ type: 'GOE_PING_EXTENSION' }, '*');
   renderAuthUi();
   checkSyncServer();
 })();

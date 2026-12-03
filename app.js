@@ -9,11 +9,11 @@ const STORAGE_KEY = 'google_one_expand_state_v2';
 const state = {
   catalog: null,
   plan: 'ai-pro',
-  nav: 'benefits',
+  nav: 'benefits', // 'home' | 'storage' | 'benefits' | 'family' | 'google-ai'
   category: 'all',
   statusFilter: 'all',
   sortBy: 'recommend',
-  userOverrides: {},
+  userOverrides: {}, // { [id]: { status, remaining, unclaimedUsd } }
   selectedBenefitId: null,
 };
 
@@ -178,6 +178,9 @@ function getStatusMeta(status) {
   }
 }
 
+/**
+ * サービス固有の 16:9 バナーHTMLを生成する
+ */
 function buildBannerInner(b) {
   if (b.image) {
     return '';
@@ -336,10 +339,6 @@ function formatResourceAmount(res) {
   return `${res.remaining.toLocaleString()} / ${res.total.toLocaleString()} ${res.unit}`;
 }
 
-function isUserAuthenticated() {
-  return Boolean(window.GoogleOneAuthSync && window.GoogleOneAuthSync.isAuthenticated());
-}
-
 function renderHeaderAndNav(planBenefits) {
   const planInfo = state.catalog.plans.find((p) => p.id === state.plan);
   const unclaimed = planBenefits.filter(
@@ -393,6 +392,10 @@ function renderHeaderAndNav(planBenefits) {
   els.totalSummaryText.textContent = isUserAuthenticated()
     ? `利用可能な特典 ${planBenefits.length} 個（未受取 ${unclaimed.length} 件）`
     : `カタログ上の特典 ${planBenefits.length} 個（Google 認証で個人状況を同期）`;
+}
+
+function isUserAuthenticated() {
+  return Boolean(window.GoogleOneAuthSync && window.GoogleOneAuthSync.isAuthenticated());
 }
 
 function renderSummary(planBenefits) {
@@ -662,7 +665,11 @@ async function loadCatalog(isManual = false) {
     const dt = new Date(state.catalog.lastUpdated);
     els.catalogMetaText.textContent = `スキーマ v${state.catalog.schemaVersion} / 最終更新: ${dt.toLocaleString('ja-JP')}`;
     if (isManual && window.GoogleOneAuthSync) {
+      const triggered = window.GoogleOneAuthSync.triggerExtensionAutoScan();
       await window.GoogleOneAuthSync.pullLatestFromServer();
+      renderAll();
+      if (!triggered) showToast('最新の特典カタログと残高を同期しました');
+      return;
     }
     renderAll();
     if (isManual) showToast('最新の特典カタログと残高を同期しました');
