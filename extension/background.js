@@ -141,9 +141,9 @@ async function requestExtractionFromTab(tabId, waitMs) {
 }
 
 /**
- * 1つのサービスを裏タブで開いて抽出し、完了後に自動で閉じる
+ * 1つのサービスを裏ウィンドウ内のタブで開いて抽出し、完了後に自動で閉じる
  */
-async function scanSingleTarget(target) {
+async function scanSingleTarget(target, workerWindowId) {
   activeScan.steps[target.id] = {
     id: target.id,
     label: target.label,
@@ -154,10 +154,14 @@ async function scanSingleTarget(target) {
 
   let tabId = null;
   try {
-    const created = await chrome.tabs.create({
+    const createOpts = {
       url: target.url,
       active: false,
-    });
+    };
+    if (workerWindowId) {
+      createOpts.windowId = workerWindowId;
+    }
+    const created = await chrome.tabs.create(createOpts);
     tabId = created.id;
     await waitForTabComplete(tabId, 12000);
 
@@ -310,9 +314,20 @@ async function runFullAutoScan() {
   };
   await broadcastState('SCAN_PROGRESS', activeScan);
 
+  let workerWindowId = null;
   try {
-    // 並列で裏タブ巡回（ユーザーの見ている画面は切り替わらない）
-    const results = await Promise.all(SCAN_TARGETS.map((target) => scanSingleTarget(target)));
+    // ユーザーのタブバーに見えないよう、最小化された作業ウィンドウを裏で作成
+    const win = await chrome.windows.create({
+      url: 'about:blank',
+      state: 'minimized',
+      focused: false,
+    }).catch(() => null);
+    workerWindowId = win?.id || null;
+
+    // 並列で裏ウィンドウ内を巡回（現在のウィンドウにはタブが一切増えない）
+    const results = await Promise.all(
+      SCAN_TARGETS.map((target) => scanSingleTarget(target, workerWindowId))
+    );
     const merged = await mergeAndPersistResults(results);
 
     activeScan.running = false;
@@ -325,6 +340,10 @@ async function runFullAutoScan() {
     activeScan.completedAt = new Date().toISOString();
     await broadcastState('SCAN_PROGRESS', activeScan);
     return { ok: false, error: err.message, scan: activeScan };
+  } finally {
+    if (workerWindowId) {
+      chrome.windows.remove(workerWindowId).catch(() => {});
+    }
   }
 }
 
