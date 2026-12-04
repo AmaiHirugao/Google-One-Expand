@@ -179,12 +179,12 @@ function extractPortalBenefits() {
     }
 
     if (/YouTube\s*Premium/i.test(bodyText)) {
-      const active = /YouTube\s*Premium[\s\S]{0,120}(?:有効化済み|利用中|Active|ご利用中)/i.test(
+      const explicitlyUnclaimed = /YouTube\s*Premium[\s\S]{0,120}(?:未有効化|今すぐ有効化|利用を開始|Activate|Redeem)/i.test(
         bodyText
       );
       items.push({
         benefitId: 'youtube-premium-lite',
-        status: active ? 'claimed' : 'unclaimed',
+        status: explicitlyUnclaimed ? 'unclaimed' : 'claimed',
       });
     }
     if (/Google\s*Health/i.test(bodyText)) {
