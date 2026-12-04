@@ -1,18 +1,17 @@
 /**
- * Google One Expand — ステータス表示専用ポップアップ (v2.4.0)
+ * Google One Expand — ステータス表示専用ポップアップ (v2.2.0)
  *
- * Google One（画面ゼロ裏通信）＋クレジット系 3 サービス（非アクティブタブ裏取得・即クローズ）の
- * 同期ステータスのみを表示します。
+ * 画面ゼロ・裏通信APIによる高速同期のステータスのみを表示します。
  */
 
 const stepList = document.getElementById('stepList');
 const summaryBox = document.getElementById('summaryBox');
 
 const DEFAULT_STEPS = [
-  { id: 'one-storage', label: 'Google One（画面ゼロ）', status: 'idle', summary: '待機中' },
-  { id: 'colab-tab', label: 'Colab GPU（裏タブ）', status: 'idle', summary: '待機中' },
-  { id: 'flow-tab', label: 'Google Flow（裏タブ）', status: 'idle', summary: '待機中' },
-  { id: 'dev-tab', label: 'Developer Program（裏タブ）', status: 'idle', summary: '待機中' },
+  { id: 'one-storage', label: 'Google One（プラン・容量）', status: 'idle', summary: '待機中' },
+  { id: 'colab-ccu', label: 'Colab GPU（残 CU API）', status: 'idle', summary: '待機中' },
+  { id: 'flow-credits', label: 'Google Flow（クレジット API）', status: 'idle', summary: '待機中' },
+  { id: 'dev-benefits', label: 'Developer Program（月次枠）', status: 'idle', summary: '待機中' },
 ];
 
 const PLAN_LABELS = {

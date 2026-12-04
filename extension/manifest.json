@@ -1,17 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Google One Expand",
-  "version": "2.4.0",
-  "description": "フォーカスを奪わずに Google One・Colab・Flow・Developer Program の実残高と未請求特典を自動同期します。",
-  "permissions": [
-    "storage",
-    "tabs"
-  ],
+  "version": "2.2.0",
+  "description": "画面を一切開かず裏通信APIで Google One・Colab・Flow・Developer Program のプランとクレジット残高を高速同期します。",
+  "permissions": ["storage", "tabs"],
   "host_permissions": [
     "https://one.google.com/*",
     "https://colab.research.google.com/*",
-    "https://flow.google.com/*",
     "https://labs.google/*",
+    "https://aisandbox-pa.googleapis.com/*",
     "https://me.developers.google.com/*",
     "http://localhost:8787/*",
     "http://127.0.0.1:8787/*",
@@ -27,20 +24,8 @@
   "content_scripts": [
     {
       "matches": [
-        "https://colab.research.google.com/*",
-        "https://flow.google.com/*",
-        "https://labs.google/*",
-        "https://me.developers.google.com/*"
-      ],
-      "js": ["network-hook.js"],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
-    {
-      "matches": [
         "https://one.google.com/*",
         "https://colab.research.google.com/*",
-        "https://flow.google.com/*",
         "https://labs.google/*",
         "https://me.developers.google.com/*"
       ],
