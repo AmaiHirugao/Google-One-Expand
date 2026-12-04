@@ -1,24 +1,27 @@
 /**
- * Google One — AI 特典統合ダッシュボード
- * カタログ (data/benefits.json) とローカル状態 (localStorage) を統合し、
- * モックアップ準拠の 16:9 バナーカード・KPIサマリー・詳細モーダルを連動描画します。
+ * Google One — AI 特典統合ダッシュボード (v3: Zero-Mock / Fact-Based Architecture)
+ *
+ * - カタログ (data/benefits.json) は客観的な公式プラン仕様のみを保持し、個人の初期値は一切持ちません。
+ * - 未ログイン・未同期時は特定のプランや受取ステータスを決めつけず、公式仕様のみを表示します。
+ * - ログイン＆同期後も、拡張機能が実際に取得できた実測データのみを表示し、未取得項目は正直に「未確認」と表示します。
  */
 
-const STORAGE_KEY = 'google_one_expand_state_v2';
+const STORAGE_KEY = 'google_one_expand_state_v3';
 
 const state = {
   catalog: null,
-  plan: 'ai-pro',
+  plan: 'all', // 'all' (プラン未同期) | 'ai-plus' | 'ai-pro' | 'ai-ultra-5x' | 'ai-ultra-20x'
   nav: 'benefits', // 'home' | 'storage' | 'benefits' | 'family' | 'google-ai'
   category: 'all',
   statusFilter: 'all',
   sortBy: 'recommend',
-  userOverrides: {}, // { [id]: { status, remaining, unclaimedUsd } }
+  userOverrides: {}, // { ["plan:benefitId"]: { status, remaining, total, noteLeft, unclaimedUsd } }
   selectedBenefitId: null,
 };
 
 const els = {
   planSelect: document.getElementById('planSelect'),
+  planBadgePill: document.getElementById('planBadgePill'),
   planBadgeLabel: document.getElementById('planBadgeLabel'),
   mobileMenuBtn: document.getElementById('mobileMenuBtn'),
   sidebar: document.getElementById('sidebar'),
@@ -30,13 +33,16 @@ const els = {
   kpiUnclaimedCard: document.getElementById('kpiUnclaimedCard'),
   kpiUnclaimedCount: document.getElementById('kpiUnclaimedCount'),
   kpiUnclaimedAmount: document.getElementById('kpiUnclaimedAmount'),
+  kpiUnclaimedHint: document.getElementById('kpiUnclaimedHint'),
   kpiColabCard: document.getElementById('kpiColabCard'),
   kpiColabPercent: document.getElementById('kpiColabPercent'),
   kpiColabValue: document.getElementById('kpiColabValue'),
   kpiColabUnit: document.getElementById('kpiColabUnit'),
   kpiColabBar: document.getElementById('kpiColabBar'),
   kpiExpiringCard: document.getElementById('kpiExpiringCard'),
+  kpiExpiringChip: document.getElementById('kpiExpiringChip'),
   kpiExpiringCount: document.getElementById('kpiExpiringCount'),
+  kpiExpiringHint: document.getElementById('kpiExpiringHint'),
   kpiClaimedPercent: document.getElementById('kpiClaimedPercent'),
   kpiClaimedValue: document.getElementById('kpiClaimedValue'),
   kpiClaimedTotal: document.getElementById('kpiClaimedTotal'),
@@ -62,6 +68,7 @@ const els = {
   modalQuickClaimDesc: document.getElementById('modalQuickClaimDesc'),
   modalQuickClaimBtn: document.getElementById('modalQuickClaimBtn'),
   modalHowTo: document.getElementById('modalHowTo'),
+  modalManualOverrideBox: document.getElementById('modalManualOverrideBox'),
   modalStatusSelect: document.getElementById('modalStatusSelect'),
   modalResourceRow: document.getElementById('modalResourceRow'),
   modalResourceUnit: document.getElementById('modalResourceUnit'),
@@ -87,15 +94,23 @@ function showToast(msg) {
 }
 window.showToast = showToast;
 
+function isPersonalDataSynced() {
+  return Boolean(window.GoogleOneAuthSync && window.GoogleOneAuthSync.hasSyncedData());
+}
+
 function loadUserState() {
   try {
+    // 旧スキーマのキャッシュが残っていれば除去
+    localStorage.removeItem('google_one_expand_state_v2');
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw);
     if (parsed.plan) {
       state.plan = parsed.plan === 'ai-ultra' ? 'ai-ultra-20x' : parsed.plan;
     }
-    if (parsed.userOverrides) state.userOverrides = parsed.userOverrides;
+    if (parsed.userOverrides && typeof parsed.userOverrides === 'object') {
+      state.userOverrides = parsed.userOverrides;
+    }
   } catch (e) {
     console.warn('ローカル状態の読み込みに失敗:', e);
   }
@@ -107,7 +122,7 @@ function saveUserState(skipRemoteSync = false) {
       STORAGE_KEY,
       JSON.stringify({ plan: state.plan, userOverrides: state.userOverrides })
     );
-    if (!skipRemoteSync && window.GoogleOneAuthSync) {
+    if (!skipRemoteSync && window.GoogleOneAuthSync && state.plan !== 'all') {
       window.GoogleOneAuthSync.pushDashboardState(state.plan, state.userOverrides);
     }
   } catch (e) {
@@ -115,66 +130,134 @@ function saveUserState(skipRemoteSync = false) {
   }
 }
 
-function getOverrideKey(benefitId) {
-  return `${state.plan}:${benefitId}`;
+function getOverrideKey(benefitId, planId = state.plan) {
+  return `${planId}:${benefitId}`;
 }
 
+/**
+ * カタログ仕様と実測オーバーライドのみを合成する（架空の初期値は一切当てはめない）
+ */
 function getEffectiveBenefit(rawBenefit) {
-  const planOv = (rawBenefit.planOverrides && rawBenefit.planOverrides[state.plan]) || {};
+  const synced = isPersonalDataSynced();
+  const isAllPlansMode = state.plan === 'all';
+
+  // 1. プラン別の公式仕様を解決
+  const planOv =
+    !isAllPlansMode && rawBenefit.planOverrides ? rawBenefit.planOverrides[state.plan] || {} : {};
+
+  const spec = rawBenefit.spec
+    ? { ...rawBenefit.spec, ...(planOv.spec || {}) }
+    : planOv.spec || null;
+
   const b = {
     ...rawBenefit,
     ...planOv,
-    resource: rawBenefit.resource
-      ? { ...rawBenefit.resource, ...(planOv.resource || {}) }
-      : planOv.resource || null,
+    spec,
   };
 
-  const ov = state.userOverrides[getOverrideKey(b.id)] || {};
-  const status = ov.status || b.defaultStatus;
+  if (isAllPlansMode) {
+    b.title = rawBenefit.neutralTitle || rawBenefit.title;
+    b.bannerTitle = rawBenefit.neutralBannerTitle || rawBenefit.bannerTitle;
+  }
+
+  // 2. 未同期時は個人のステータス・残高を一切決めつけない
+  if (!synced || isAllPlansMode) {
+    return {
+      ...b,
+      status: null, // 個人ステータスピル非表示
+      unclaimedUsd: 0,
+      measuredResource: null,
+      ctaLabel: '詳細を見る',
+      ctaPrimary: false,
+    };
+  }
+
+  // 3. 同期済み時：実測データ (ov) があるかどうかで正直に判定
+  const ov = state.userOverrides[getOverrideKey(b.id)] || null;
+  let status = ov?.status || null;
+
+  // 数値残高を持たないプラン自動付帯機能（Gemini上限拡大・AI Studio上限拡大・Antigravity等）は、
+  // 契約プラン自体が実測確認された時点でプラン付帯として有効確定
+  if (!status) {
+    if (b.grantType === 'automatic' && (!spec || spec.total === null)) {
+      status = 'claimed';
+    } else {
+      status = 'unknown';
+    }
+  }
+
   const isUnclaimedGroup = status === 'unclaimed' || status === 'partial';
   const unclaimedUsd =
-    typeof ov.unclaimedUsd === 'number'
-      ? ov.unclaimedUsd
-      : isUnclaimedGroup
-      ? b.unclaimedUsd || 0
-      : 0;
+    isUnclaimedGroup && typeof ov?.unclaimedUsd === 'number' ? ov.unclaimedUsd : 0;
 
-  const resource = b.resource
-    ? {
-        ...b.resource,
-        remaining:
-          typeof ov.remaining === 'number' ? ov.remaining : b.resource.remaining,
+  // 実測残量がある場合のみプログレスバー用のリソースオブジェクトを生成
+  let measuredResource = null;
+  if (ov && typeof ov.remaining === 'number' && spec && typeof spec.total === 'number') {
+    const total = typeof ov.total === 'number' && ov.total > 0 ? ov.total : spec.total;
+    measuredResource = {
+      label: '実測残高',
+      unit: spec.unit,
+      currency: spec.currency || null,
+      total,
+      remaining: ov.remaining,
+      noteLeft: typeof ov.noteLeft === 'string' ? ov.noteLeft : spec.cycleNote || '',
+      noteRight: spec.displayTotal || '',
+    };
+
+    // 実契約のストレージ容量がカタログ標準と異なる場合（例: レガシー 2TB や追加オプション等）も実測値に合わせる
+    if (b.id === 'cloud-storage-2tb' && measuredResource.unit === 'GB') {
+      const tb = Math.round((measuredResource.total / 1024) * 10) / 10;
+      if (tb >= 1) {
+        b.title = `Google One クラウド ストレージ（${tb} TB）`;
+        b.bannerTitle = `${tb} TB ストレージ`;
       }
-    : null;
+    }
+  }
+
+  let ctaLabel = '詳細';
+  let ctaPrimary = false;
+  if (isUnclaimedGroup) {
+    ctaLabel = unclaimedUsd > 0 ? '未請求分を適用' : '受け取る';
+    ctaPrimary = true;
+  } else if (status === 'unknown') {
+    ctaLabel = '確認する';
+    ctaPrimary = false;
+  }
 
   return {
     ...b,
     status,
     unclaimedUsd,
-    resource,
-    ctaLabel: isUnclaimedGroup ? b.ctaLabel || '受け取る' : '詳細',
-    ctaPrimary: isUnclaimedGroup,
+    measuredResource,
+    ctaLabel,
+    ctaPrimary,
   };
 }
 
 function getPlanBenefits() {
   if (!state.catalog) return [];
   return state.catalog.benefits
-    .filter((b) => b.plans.includes(state.plan))
+    .filter((b) => state.plan === 'all' || b.plans.includes(state.plan))
     .map(getEffectiveBenefit);
 }
 
-function getStatusMeta(status) {
+function getStatusMeta(status, grantType) {
+  if (!status) return null;
   switch (status) {
     case 'partial':
       return { label: '一部未請求', cls: 'status-partial' };
     case 'expiring':
-      return { label: '利用中・期限間近', cls: 'status-expiring' };
+      return { label: '利用中', cls: 'status-claimed' };
     case 'unclaimed':
       return { label: '未受取', cls: 'status-unclaimed' };
     case 'claimed':
+      return {
+        label: grantType === 'automatic' ? 'プラン付帯・有効' : '適用済み・利用中',
+        cls: 'status-claimed',
+      };
+    case 'unknown':
     default:
-      return { label: '受取済み・利用中', cls: 'status-claimed' };
+      return { label: '未確認', cls: 'status-unknown' };
   }
 }
 
@@ -182,9 +265,7 @@ function getStatusMeta(status) {
  * サービス固有の 16:9 バナーHTMLを生成する
  */
 function buildBannerInner(b) {
-  if (b.image) {
-    return '';
-  }
+  if (b.image) return '';
   const title = b.bannerTitle || b.title;
   const sub = b.bannerSub || '';
 
@@ -289,7 +370,10 @@ function buildBannerInner(b) {
       return `
         <div class="banner-visual-card">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="#1a73e8"><path d="M12 3L2 12h3v8h14v-8h3L12 3zm0 11.5a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>
-          <div class="bv-title" style="color:#202124;">${title}</div>
+          <div>
+            <div class="bv-title" style="color:#202124;">${title}</div>
+            ${sub ? `<div class="bv-sub" style="color:#5f6368;">${sub}</div>` : ''}
+          </div>
         </div>
       `;
     case 'gemini':
@@ -311,20 +395,26 @@ function buildBannerInner(b) {
 }
 
 function renderBannerHtml(b) {
-  const statusMeta = getStatusMeta(b.status);
+  const statusMeta = getStatusMeta(b.status, b.grantType);
+  const leftPill = statusMeta
+    ? `<span class="status-pill ${statusMeta.cls}">
+         <span class="status-dot"></span>
+         ${statusMeta.label}
+       </span>`
+    : '';
   const rightTag = b.isHidden
     ? '<span class="tag-hidden">隠れ特典</span>'
     : b.isNew
-    ? '<span class="tag-new">NEW</span>'
+      ? '<span class="tag-new">NEW</span>'
+      : '';
+  const badgeRowCls = leftPill ? 'banner-badges' : 'banner-badges only-right';
+  const bgStyle = b.image
+    ? `style="background-image:url('${b.image}');background-size:cover;background-position:center;"`
     : '';
-  const bgStyle = b.image ? `style="background-image:url('${b.image}');background-size:cover;background-position:center;"` : '';
   return `
     <div class="card-banner banner-${b.bannerType || 'storage'}" ${bgStyle}>
-      <div class="banner-badges">
-        <span class="status-pill ${statusMeta.cls}">
-          <span class="status-dot"></span>
-          ${statusMeta.label}
-        </span>
+      <div class="${badgeRowCls}">
+        ${leftPill}
         ${rightTag}
       </div>
       ${buildBannerInner(b)}
@@ -340,73 +430,98 @@ function formatResourceAmount(res) {
 }
 
 function renderHeaderAndNav(planBenefits) {
-  const planInfo = state.catalog.plans.find((p) => p.id === state.plan);
-  const unclaimed = planBenefits.filter(
-    (b) => b.status === 'unclaimed' || b.status === 'partial'
-  );
+  const synced = isPersonalDataSynced();
+  const planInfo = state.catalog.plans.find((p) => p.id === state.plan) || null;
+  const unclaimed = synced
+    ? planBenefits.filter((b) => b.status === 'unclaimed' || b.status === 'partial')
+    : [];
 
   els.planSelect.value = state.plan;
-  if (els.planBadgeLabel && els.planSelect.selectedIndex >= 0) {
-    els.planBadgeLabel.textContent = els.planSelect.options[els.planSelect.selectedIndex].text;
+  if (els.planBadgeLabel) {
+    if (state.plan === 'all') {
+      els.planBadgeLabel.textContent = 'プラン未同期';
+    } else if (!synced && planInfo) {
+      els.planBadgeLabel.textContent = `${planInfo.badge}（仕様表示）`;
+    } else if (planInfo) {
+      els.planBadgeLabel.textContent = planInfo.badge;
+    }
   }
+  if (els.planBadgePill) {
+    els.planBadgePill.classList.toggle('unsynced', !synced && state.plan === 'all');
+  }
+
+  // 未同期時は未受取バッジを絶対に出さない
   els.navUnclaimedBadge.textContent = unclaimed.length;
-  els.navUnclaimedBadge.hidden = unclaimed.length === 0;
+  els.navUnclaimedBadge.hidden = !synced || unclaimed.length === 0;
 
   els.navItems.forEach((item) => {
     item.classList.toggle('active', item.dataset.nav === state.nav);
   });
 
+  const planDisplayName = planInfo ? planInfo.name : 'Google AI 全プラン';
+
   if (state.nav === 'home') {
-    els.pageTitle.textContent = `ホーム（${planInfo.name} 概要）`;
-    els.pageSubtitle.textContent = `現在のプラン: ${planInfo.name}（月額 ¥${planInfo.priceJpy.toLocaleString()}）— 未受取特典や期限間近のクレジットを確認できます`;
+    els.pageTitle.textContent = planInfo
+      ? `ホーム（${planInfo.name}）`
+      : 'ホーム（Google AI プラン概要）';
+    els.pageSubtitle.textContent = planInfo
+      ? `${planInfo.name}（月額 ¥${planInfo.priceJpy.toLocaleString()}）の対象特典と同期状況`
+      : 'Google ログインで契約中プランと各特典の利用・残高状況を自動同期できます';
     els.contextBanner.hidden = false;
     els.contextBannerText.textContent =
-      '「ホーム」プレビュー：Google Oneホーム画面からも未受取クレジットを即確認できる構成案です。';
+      'ホームビュー：契約プランの対象特典と未確認クレジットを一目で把握できます。';
   } else if (state.nav === 'google-ai') {
     els.pageTitle.textContent = 'Google AI クレジット・開発者特典';
     els.pageSubtitle.textContent =
-      'Google One標準画面では見落としやすい隠れクレジット・GPU利用枠をまとめて管理';
+      'Google One 標準画面では見落としやすい月次クレジット・GPU ユニット・開発者枠の一覧';
     els.contextBanner.hidden = false;
     els.contextBannerText.textContent =
-      '隠れ特典ビュー：Colab GPU、Developer Program 月$10クレジット、AI Studio枠に絞り込んで表示しています。';
+      '隠れ特典ビュー：Developer Program、Colab、Flow、AI Studio、Antigravity などの特典に絞り込んでいます。';
   } else if (state.nav === 'storage') {
     els.pageTitle.textContent = 'ストレージ・クラウド容量特典';
     els.pageSubtitle.textContent =
-      'Google One 2 TB ストレージおよび Google Cloud リソース関連の特典状況';
+      'Google One クラウド ストレージおよび Google Cloud クレジット特典';
     els.contextBanner.hidden = false;
     els.contextBannerText.textContent =
-      'ストレージビュー：クラウドストレージおよび Google Cloud クレジット枠を表示しています。';
+      'ストレージビュー：クラウド ストレージと Google Cloud 関連特典を表示しています。';
   } else if (state.nav === 'family') {
     els.pageTitle.textContent = 'メンバーの管理・共有可能特典';
     els.pageSubtitle.textContent =
-      '最大5人のファミリーメンバーと共有できる Google One 特典を確認';
+      'ファミリー共有（最大 5 人）に対応する Google One 標準特典';
     els.contextBanner.hidden = false;
     els.contextBannerText.textContent =
-      'ファミリー共有ビュー：家族と共有できる標準特典を中心に表示しています。';
+      'ファミリー共有ビュー：標準特典を中心に表示しています。';
   } else {
-    els.pageTitle.textContent = '現在利用可能な特典';
-    els.pageSubtitle.textContent = `Google One標準特典に加え、${planInfo.name}に含まれる開発者・クレジット系特典を一括管理`;
+    els.pageTitle.textContent = synced ? '現在利用可能な特典' : 'Google AI プラン特典一覧';
+    els.pageSubtitle.textContent = planInfo
+      ? `Google One 標準特典に加え、${planDisplayName} に含まれる開発者・クレジット系特典を一括管理`
+      : 'Google One 標準特典に加え、Google AI Plus / Pro / Ultra に含まれる開発者・クレジット系特典を一括可視化';
     els.contextBanner.hidden = true;
   }
 
-  els.totalSummaryText.textContent = isUserAuthenticated()
-    ? `利用可能な特典 ${planBenefits.length} 個（未受取 ${unclaimed.length} 件）`
-    : `カタログ上の特典 ${planBenefits.length} 個（Google 認証で個人状況を同期）`;
-}
-
-function isUserAuthenticated() {
-  return Boolean(window.GoogleOneAuthSync && window.GoogleOneAuthSync.isAuthenticated());
+  els.totalSummaryText.textContent = synced
+    ? `対象特典 ${planBenefits.length} 件（実測未請求 ${unclaimed.length} 件）`
+    : state.plan === 'all'
+      ? `全プラン収録特典 ${planBenefits.length} 件（ログインで個人状況を同期）`
+      : `${planDisplayName} 対象特典 ${planBenefits.length} 件（未同期・仕様プレビュー）`;
 }
 
 function renderSummary(planBenefits) {
-  if (!isUserAuthenticated()) {
-    els.kpiUnclaimedCount.textContent = '未認証';
+  const synced = isPersonalDataSynced();
+  if (!synced || state.plan === 'all') {
+    els.kpiUnclaimedCount.textContent = '未同期';
     els.kpiUnclaimedAmount.textContent = '--';
+    if (els.kpiUnclaimedHint) els.kpiUnclaimedHint.textContent = 'ログインで個人状況を取得';
+
     els.kpiColabPercent.textContent = '--';
     els.kpiColabValue.textContent = '--';
-    els.kpiColabUnit.textContent = '/ 認証後に取得';
+    els.kpiColabUnit.textContent = '/ 未同期';
     els.kpiColabBar.style.width = '0%';
-    els.kpiExpiringCount.textContent = '-- 件';
+
+    if (els.kpiExpiringChip) els.kpiExpiringChip.hidden = true;
+    els.kpiExpiringCount.textContent = '--';
+    if (els.kpiExpiringHint) els.kpiExpiringHint.textContent = 'ログインで対象枠を確認';
+
     els.kpiClaimedPercent.textContent = '--';
     els.kpiClaimedValue.textContent = '--';
     els.kpiClaimedTotal.textContent = `/ ${planBenefits.length} 件`;
@@ -414,38 +529,71 @@ function renderSummary(planBenefits) {
     return;
   }
 
+  // 1. 実測で確認された未請求クレジットのみを集計（架空値はゼロ）
   const unclaimed = planBenefits.filter(
     (b) => b.status === 'unclaimed' || b.status === 'partial'
   );
-  const claimedCount = planBenefits.length - unclaimed.length;
-
+  const unknownCredits = planBenefits.filter(
+    (b) => b.status === 'unknown' && (b.grantType === 'claimable' || b.grantType === 'metered')
+  );
   const totalUnclaimedUsd = unclaimed.reduce((sum, b) => sum + (b.unclaimedUsd || 0), 0);
+
   els.kpiUnclaimedCount.textContent = `${unclaimed.length}件`;
   els.kpiUnclaimedAmount.textContent = `$${totalUnclaimedUsd.toFixed(2)}`;
+  if (els.kpiUnclaimedHint) {
+    els.kpiUnclaimedHint.textContent =
+      unknownCredits.length > 0
+        ? `他に未確認のクレジット枠 ${unknownCredits.length} 件 →`
+        : 'クリックで未請求を表示 →';
+  }
 
+  // 2. Colab GPU 残量（実測値がある場合のみ数値を出し、未取得なら正直に「未取得」と出す）
   const colab = planBenefits.find((b) => b.id === 'colab-gpu');
-  if (colab && colab.resource) {
-    const pct = Math.round((colab.resource.remaining / colab.resource.total) * 100);
-    els.kpiColabPercent.textContent = `${pct}%`;
-    els.kpiColabValue.textContent = colab.resource.remaining;
-    els.kpiColabUnit.textContent = `/ ${colab.resource.total} ${colab.resource.unit}`;
-    els.kpiColabBar.style.width = `${Math.min(100, pct)}%`;
-  } else {
+  if (!colab) {
     els.kpiColabPercent.textContent = '--';
     els.kpiColabValue.textContent = '対象外';
     els.kpiColabUnit.textContent = '';
     els.kpiColabBar.style.width = '0%';
+  } else if (colab.measuredResource) {
+    const pct = Math.round(
+      (colab.measuredResource.remaining / colab.measuredResource.total) * 100
+    );
+    els.kpiColabPercent.textContent = `${pct}%`;
+    els.kpiColabValue.textContent = colab.measuredResource.remaining.toLocaleString();
+    els.kpiColabUnit.textContent = `/ ${colab.measuredResource.total.toLocaleString()} CU`;
+    els.kpiColabBar.style.width = `${Math.min(100, pct)}%`;
+  } else {
+    els.kpiColabPercent.textContent = '未取得';
+    els.kpiColabValue.textContent = '--';
+    els.kpiColabUnit.textContent = `/ ${(colab.spec?.total || 200).toLocaleString()} CU 枠`;
+    els.kpiColabBar.style.width = '0%';
   }
 
-  const expiring = planBenefits.filter(
-    (b) => typeof b.expiryDays === 'number' && b.expiryDays <= 30
+  // 3. 月次クレジット・要確認枠（毎月付与されるクレジット系特典のうち未請求または未確認の件数）
+  const monthlyNeedsCheck = planBenefits.filter(
+    (b) =>
+      b.resetCycle === 'monthly' &&
+      (b.status === 'unknown' || b.status === 'unclaimed' || b.status === 'partial')
   );
-  els.kpiExpiringCount.textContent = `${expiring.length} 件`;
+  els.kpiExpiringCount.textContent = `${monthlyNeedsCheck.length} 件`;
+  if (els.kpiExpiringChip) {
+    els.kpiExpiringChip.hidden = monthlyNeedsCheck.length === 0;
+  }
+  if (els.kpiExpiringHint) {
+    els.kpiExpiringHint.textContent =
+      monthlyNeedsCheck.length > 0
+        ? '月次付与枠の残高・適用を確認 →'
+        : 'すべての月次枠を確認済み';
+  }
 
+  // 4. 有効確認済みの特典数
+  const confirmedActive = planBenefits.filter(
+    (b) => b.status === 'claimed' || b.status === 'expiring'
+  ).length;
   const claimedPct =
-    planBenefits.length > 0 ? Math.round((claimedCount / planBenefits.length) * 100) : 0;
+    planBenefits.length > 0 ? Math.round((confirmedActive / planBenefits.length) * 100) : 0;
   els.kpiClaimedPercent.textContent = `${claimedPct}%`;
-  els.kpiClaimedValue.textContent = claimedCount;
+  els.kpiClaimedValue.textContent = confirmedActive;
   els.kpiClaimedTotal.textContent = `/ ${planBenefits.length} 件`;
   els.kpiClaimedBar.style.width = `${claimedPct}%`;
 }
@@ -453,7 +601,12 @@ function renderSummary(planBenefits) {
 function renderGrid(planBenefits) {
   let list = planBenefits.filter((b) => {
     if (state.nav === 'google-ai' && !b.isHidden) return false;
-    if (state.nav === 'storage' && b.id !== 'cloud-storage-2tb' && b.id !== 'google-cloud-bonus' && b.id !== 'dev-genai-cloud-credit') {
+    if (
+      state.nav === 'storage' &&
+      b.id !== 'cloud-storage-2tb' &&
+      b.id !== 'google-cloud-bonus' &&
+      b.id !== 'dev-genai-cloud-credit'
+    ) {
       return false;
     }
     if (state.nav === 'family' && b.category !== 'standard') return false;
@@ -461,16 +614,20 @@ function renderGrid(planBenefits) {
     if (state.category !== 'all' && b.category !== state.category) return false;
     if (state.statusFilter === 'unclaimed') {
       if (b.status !== 'unclaimed' && b.status !== 'partial') return false;
-    } else if (state.statusFilter !== 'all' && b.status !== state.statusFilter) {
-      return false;
+    } else if (state.statusFilter === 'unknown') {
+      if (b.status !== 'unknown') return false;
+    } else if (state.statusFilter === 'claimed') {
+      if (b.status !== 'claimed' && b.status !== 'expiring') return false;
     }
     return true;
   });
 
   if (state.sortBy === 'expiry') {
-    list.sort((a, b) => (a.expiryDays ?? 999) - (b.expiryDays ?? 999));
+    const cycleScore = (b) => (b.resetCycle === 'monthly' ? 0 : 1);
+    list.sort((a, b) => cycleScore(a) - cycleScore(b) || a.recommendOrder - b.recommendOrder);
   } else if (state.sortBy === 'unclaimed') {
-    const score = (s) => (s === 'partial' || s === 'unclaimed' ? 0 : s === 'expiring' ? 1 : 2);
+    const score = (s) =>
+      s === 'partial' || s === 'unclaimed' ? 0 : s === 'unknown' ? 1 : 2;
     list.sort((a, b) => score(a.status) - score(b.status) || a.recommendOrder - b.recommendOrder);
   } else {
     list.sort((a, b) => a.recommendOrder - b.recommendOrder);
@@ -484,60 +641,72 @@ function renderGrid(planBenefits) {
     return;
   }
 
+  const synced = isPersonalDataSynced();
+  const isAllPlansMode = state.plan === 'all';
+
   list.forEach((b) => {
     const card = document.createElement('article');
     card.className = 'benefit-card';
     card.tabIndex = 0;
 
     let meterHtml = '';
-    if (!isUserAuthenticated()) {
+    if (!synced || isAllPlansMode) {
+      // 未同期時：個人の状態は一切出さず、客観的な公式プラン仕様のみを表示
+      const specText = isAllPlansMode
+        ? b.spec?.neutralDisplay || b.spec?.displayTotal || 'プラン別特典'
+        : b.spec?.displayTotal || '対象プラン付帯';
+      const specLabel = isAllPlansMode ? 'プラン別仕様' : '公式付与仕様';
       meterHtml = `
         <div class="status-only-box">
-          <span class="meter-label">個人残高・受取状況</span>
-          <span class="meter-value">Google 認証後に取得</span>
+          <span class="meter-label">${specLabel}</span>
+          <span class="meter-value">${specText}</span>
         </div>
       `;
-    } else if (b.resource) {
-      const pct = Math.min(100, Math.round((b.resource.remaining / b.resource.total) * 100));
-      const fillClass =
-        b.resource.barColor === 'red'
-          ? 'fill-red'
-          : b.resource.barColor === 'amber'
-          ? 'fill-amber'
-          : 'fill-blue';
-      const labelText =
-        b.id === 'dev-genai-cloud-credit' && b.status === 'claimed'
-          ? '適用済残高（全額適用済）'
-          : b.resource.label;
-      const leftNote =
-        b.id === 'dev-genai-cloud-credit' && b.status === 'claimed'
-          ? '未請求分はすべて適用済み'
-          : b.resource.noteLeft;
-
+    } else if (b.measuredResource) {
+      // 同期済み かつ 実測残量データがある場合のみプログレスバーを描画
+      const pct = Math.min(
+        100,
+        Math.round((b.measuredResource.remaining / b.measuredResource.total) * 100)
+      );
       meterHtml = `
         <div class="meter-box">
           <div class="meter-row">
-            <span class="meter-label">${labelText}</span>
-            <span class="meter-value">${formatResourceAmount(b.resource)}</span>
+            <span class="meter-label">${b.measuredResource.label}</span>
+            <span class="meter-value">${formatResourceAmount(b.measuredResource)}</span>
           </div>
           <div class="progress-track">
-            <div class="progress-fill ${fillClass}" style="width: ${pct}%"></div>
+            <div class="progress-fill fill-blue" style="width: ${pct}%"></div>
           </div>
           <div class="meter-foot">
-            <span>${leftNote}</span>
-            <span class="${b.resource.noteRightUrgent ? 'meter-urgent' : ''}">${b.resource.noteRight}</span>
+            <span>${b.measuredResource.noteLeft}</span>
+            <span>${b.measuredResource.noteRight}</span>
           </div>
         </div>
       `;
-    } else {
-      const statusText =
-        b.status === 'unclaimed'
-          ? b.statusBoxText || '未有効化（今すぐ利用可）'
-          : '有効化済み・プラン継続中有効';
+    } else if (b.status === 'partial' || b.status === 'unclaimed') {
+      const rightVal =
+        b.unclaimedUsd > 0 ? `未請求 $${b.unclaimedUsd.toFixed(2)}` : '未有効化（利用可能）';
       meterHtml = `
         <div class="status-only-box">
-          <span class="meter-label">ステータス</span>
-          <span class="meter-value">${statusText}</span>
+          <span class="meter-label">検出ステータス</span>
+          <span class="meter-value">${rightVal}</span>
+        </div>
+      `;
+    } else if (b.status === 'claimed') {
+      const specRight = b.spec?.displayTotal ? `${b.spec.displayTotal}（有効）` : '有効';
+      meterHtml = `
+        <div class="status-only-box">
+          <span class="meter-label">${b.spec?.label || 'ステータス'}</span>
+          <span class="meter-value">${specRight}</span>
+        </div>
+      `;
+    } else {
+      // 実測値が未取得の項目：勝手に初期値を入れず、公式付与枠＋未取得であることを明示
+      const specInfo = b.spec?.displayTotal || '要確認';
+      meterHtml = `
+        <div class="status-only-box">
+          <span class="meter-label">付与枠: ${specInfo}</span>
+          <span class="meter-value" style="color:#5f6368;font-weight:500;">残高未取得</span>
         </div>
       `;
     }
@@ -585,41 +754,54 @@ function openModal(benefitId) {
   if (!b) return;
   state.selectedBenefitId = benefitId;
 
+  const synced = isPersonalDataSynced() && state.plan !== 'all';
+
   els.modalBannerSlot.innerHTML = renderBannerHtml(b);
-  els.modalSubline.textContent = `${b.subline} • ${b.provider}`;
+  els.modalSubline.textContent = b.subline;
   els.modalTitle.textContent = b.title;
   els.modalDesc.textContent = b.description;
   els.modalHowTo.textContent = b.howToClaim;
-  els.modalStatusSelect.value = b.status;
 
-  if (b.status === 'partial' || b.status === 'unclaimed') {
+  // 未同期時は個人メモ・一括適用ボックスを隠して純粋な公式仕様モーダルにする
+  if (els.modalManualOverrideBox) {
+    els.modalManualOverrideBox.hidden = !synced;
+  }
+
+  if (synced && (b.status === 'partial' || b.status === 'unclaimed')) {
     els.modalQuickClaimBox.hidden = false;
     if (b.unclaimedUsd > 0) {
-      els.modalQuickClaimTitle.textContent = `未請求クレジット $${b.unclaimedUsd.toFixed(2)} を適用`;
-      els.modalQuickClaimDesc.textContent = 'クリックすると「受取済み」に更新し、上部の未受取総額へ反映します。';
+      els.modalQuickClaimTitle.textContent = `検出された未請求クレジット $${b.unclaimedUsd.toFixed(2)}`;
+      els.modalQuickClaimDesc.textContent =
+        '公式ページで適用したあと、ここをクリックすると「適用済み」として記録できます。';
       els.modalQuickClaimBtn.textContent = '適用済みにする';
     } else {
-      els.modalQuickClaimTitle.textContent = 'この特典を受け取り済みにする';
-      els.modalQuickClaimDesc.textContent = '有効化が終わったらステータスを更新して管理できます。';
-      els.modalQuickClaimBtn.textContent = '受け取り済みにする';
+      els.modalQuickClaimTitle.textContent = 'この特典を適用済みにする';
+      els.modalQuickClaimDesc.textContent = '有効化が完了したらステータスを更新できます。';
+      els.modalQuickClaimBtn.textContent = '適用済みにする';
     }
   } else {
     els.modalQuickClaimBox.hidden = true;
   }
 
-  if (b.resource) {
-    els.modalResourceRow.hidden = false;
-    els.modalResourceUnit.textContent = b.resource.unit;
-    const step = b.resource.currency === '$' ? '0.1' : '1';
-    els.modalRemainingInput.step = step;
-    els.modalRemainingRange.step = step;
-    els.modalRemainingInput.max = b.resource.total;
-    els.modalRemainingRange.max = b.resource.total;
-    els.modalRemainingInput.value = b.resource.remaining;
-    els.modalRemainingRange.value = b.resource.remaining;
-    els.modalResourceMax.textContent = `/ ${b.resource.total} ${b.resource.unit}`;
-  } else {
-    els.modalResourceRow.hidden = true;
+  if (synced) {
+    els.modalStatusSelect.value = b.status || 'unknown';
+    if (b.spec && typeof b.spec.total === 'number') {
+      const maxTotal = b.measuredResource?.total || b.spec.total;
+      const currentVal =
+        typeof b.measuredResource?.remaining === 'number' ? b.measuredResource.remaining : '';
+      els.modalResourceRow.hidden = false;
+      els.modalResourceUnit.textContent = b.spec.unit || '';
+      const step = b.spec.currency === '$' ? '0.1' : '1';
+      els.modalRemainingInput.step = step;
+      els.modalRemainingRange.step = step;
+      els.modalRemainingInput.max = maxTotal;
+      els.modalRemainingRange.max = maxTotal;
+      els.modalRemainingInput.value = currentVal;
+      els.modalRemainingRange.value = currentVal !== '' ? currentVal : 0;
+      els.modalResourceMax.textContent = `/ ${maxTotal.toLocaleString()} ${b.spec.unit || ''}`;
+    } else {
+      els.modalResourceRow.hidden = true;
+    }
   }
 
   els.modalDocsLink.href = b.docsUrl;
@@ -633,21 +815,33 @@ function closeModal() {
 }
 
 function applyOverrideFromModal(newStatus, newRemaining) {
-  if (!state.selectedBenefitId) return;
+  if (!state.selectedBenefitId || state.plan === 'all') return;
   const key = getOverrideKey(state.selectedBenefitId);
-  const ov = state.userOverrides[key] || {};
+  const ov = { ...(state.userOverrides[key] || {}) };
+
   if (newStatus) {
-    ov.status = newStatus;
-    if (newStatus === 'claimed' || newStatus === 'expiring') {
-      ov.unclaimedUsd = 0;
-    } else {
+    if (newStatus === 'unknown') {
+      delete ov.status;
       delete ov.unclaimedUsd;
+    } else {
+      ov.status = newStatus;
+      if (newStatus === 'claimed') {
+        ov.unclaimedUsd = 0;
+      }
     }
   }
+
   if (typeof newRemaining === 'number' && !Number.isNaN(newRemaining) && newRemaining >= 0) {
     ov.remaining = newRemaining;
+    if (!ov.status) ov.status = 'claimed';
   }
-  state.userOverrides[key] = ov;
+
+  if (Object.keys(ov).length === 0) {
+    delete state.userOverrides[key];
+  } else {
+    state.userOverrides[key] = ov;
+  }
+
   saveUserState();
   renderAll();
   const updated = getPlanBenefits().find((item) => item.id === state.selectedBenefitId);
@@ -668,11 +862,10 @@ async function loadCatalog(isManual = false) {
       const triggered = window.GoogleOneAuthSync.triggerExtensionAutoScan();
       await window.GoogleOneAuthSync.pullLatestFromServer();
       renderAll();
-      if (!triggered) showToast('最新の特典カタログと残高を同期しました');
+      if (!triggered) showToast('最新の特典カタログを更新しました');
       return;
     }
     renderAll();
-    if (isManual) showToast('最新の特典カタログと残高を同期しました');
   } catch (err) {
     console.error('カタログ読込エラー:', err);
     els.benefitsGrid.innerHTML =
@@ -687,7 +880,8 @@ function bindEvents() {
     state.plan = e.target.value;
     saveUserState();
     renderAll();
-    showToast(`プランを ${e.target.options[e.target.selectedIndex].text} に切り替えました`);
+    const label = e.target.options[e.target.selectedIndex].text;
+    showToast(`表示を「${label}」に切り替えました`);
   });
 
   els.mobileMenuBtn.addEventListener('click', () => {
@@ -733,10 +927,14 @@ function bindEvents() {
   });
 
   els.kpiUnclaimedCard.addEventListener('click', () => {
-    state.statusFilter = 'unclaimed';
-    els.statusFilter.value = 'unclaimed';
+    if (!isPersonalDataSynced()) {
+      window.GoogleOneAuthSync?.openAuthModal();
+      return;
+    }
+    state.sortBy = 'unclaimed';
+    els.sortSelect.value = 'unclaimed';
     renderAll();
-    showToast('未受取・一部未請求の特典に絞り込みました');
+    showToast('未請求・未確認の特典を優先表示しました');
   });
 
   els.kpiColabCard.addEventListener('click', () => {
@@ -745,12 +943,16 @@ function bindEvents() {
   });
 
   els.kpiExpiringCard.addEventListener('click', () => {
+    if (!isPersonalDataSynced()) {
+      window.GoogleOneAuthSync?.openAuthModal();
+      return;
+    }
     state.sortBy = 'expiry';
     els.sortSelect.value = 'expiry';
     state.statusFilter = 'all';
     els.statusFilter.value = 'all';
     renderAll();
-    showToast('期限が近い順に並び替えました');
+    showToast('月次付与クレジット枠を優先表示しました');
   });
 
   els.syncBtn.addEventListener('click', () => loadCatalog(true));
@@ -763,7 +965,7 @@ function bindEvents() {
   els.modalQuickClaimBtn.addEventListener('click', () => {
     els.modalStatusSelect.value = 'claimed';
     applyOverrideFromModal('claimed');
-    showToast('特典を受取済みに更新しました');
+    showToast('特典を適用済みに更新しました');
   });
 
   els.modalStatusSelect.addEventListener('change', (e) => {
@@ -772,8 +974,10 @@ function bindEvents() {
 
   els.modalRemainingInput.addEventListener('input', (e) => {
     const val = parseFloat(e.target.value);
-    els.modalRemainingRange.value = val;
-    applyOverrideFromModal(null, val);
+    if (!Number.isNaN(val)) {
+      els.modalRemainingRange.value = val;
+      applyOverrideFromModal(null, val);
+    }
   });
 
   els.modalRemainingRange.addEventListener('input', (e) => {
@@ -795,11 +999,12 @@ function bindEvents() {
   });
 
   els.resetStateBtn.addEventListener('click', () => {
+    state.plan = 'all';
     state.userOverrides = {};
-    saveUserState();
+    localStorage.removeItem(STORAGE_KEY);
     renderAll();
     els.settingsModal.hidden = true;
-    showToast('すべての受取状態と残量を初期状態に戻しました');
+    showToast('同期データと手動メモをすべて消去しました');
   });
 
   document.addEventListener('keydown', (e) => {
@@ -812,14 +1017,25 @@ function bindEvents() {
 
 window.GoogleOneDashboard = {
   getCurrentPlan() {
-    return state.plan;
+    return state.plan === 'all' ? null : state.plan;
   },
   refreshView() {
     renderAll();
   },
+  resetState() {
+    state.plan = 'all';
+    state.userOverrides = {};
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem('google_one_expand_state_v2');
+    renderAll();
+  },
   applyCollectedAccount(account) {
     if (!account) return;
-    if (account.plan) state.plan = account.plan;
+    if (account.plan && account.plan !== 'all') {
+      state.plan = account.plan;
+    } else if (!isPersonalDataSynced()) {
+      state.plan = 'all';
+    }
     if (account.overrides && typeof account.overrides === 'object') {
       state.userOverrides = { ...state.userOverrides, ...account.overrides };
     }

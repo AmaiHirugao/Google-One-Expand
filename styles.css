@@ -107,12 +107,17 @@ body {
   background: var(--blue-soft);
   color: var(--blue);
   border-radius: 999px;
-  padding: 5px 11px 5px 12px;
+  padding: 5px 12px;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
-  transition: background 0.15s ease, box-shadow 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.plan-badge-display.unsynced {
+  background: #f1f3f4;
+  color: var(--text-secondary);
 }
 
 .plan-chevron {
@@ -734,6 +739,10 @@ button.kpi-card:hover {
   z-index: 2;
 }
 
+.banner-badges.only-right {
+  justify-content: flex-end;
+}
+
 .status-pill {
   display: inline-flex;
   align-items: center;
@@ -763,6 +772,9 @@ button.kpi-card:hover {
 
 .status-claimed { color: #137333; background: #e6f4ea; }
 .status-claimed .status-dot { background: #188038; }
+
+.status-unknown { color: #5f6368; background: rgba(241, 243, 244, 0.96); }
+.status-unknown .status-dot { background: #80868b; }
 
 .tag-hidden {
   background: var(--navy-badge);

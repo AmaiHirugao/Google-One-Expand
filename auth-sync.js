@@ -178,7 +178,6 @@
     });
     if (!res.ok) throw new Error(`Google UserInfo 取得失敗 (HTTP ${res.status})`);
     const userInfo = await res.json();
-    const currentPlan = window.GoogleOneDashboard?.getCurrentPlan() || 'ai-pro';
 
     return {
       profile: {
@@ -188,7 +187,7 @@
         picture: userInfo.picture || null,
       },
       authMode: 'google_oauth',
-      plan: currentPlan,
+      plan: null,
       overrides: {},
       collectionLog: [
         {
@@ -432,6 +431,12 @@
             picture: authState.account.profile.picture,
           };
         }
+        if (
+          data.account.plan ||
+          (data.account.overrides && Object.keys(data.account.overrides).length > 0)
+        ) {
+          authState.hasSyncedData = true;
+        }
         applyAccountToDashboard(data.account);
         return true;
       }
@@ -485,8 +490,9 @@
 
       if (event.data.type === 'GOE_EXTENSION_DATA' && event.data.payload) {
         authState.extensionReady = true;
-        authState.hasSyncedData = true;
         const { plan, profile, items, source } = event.data.payload;
+        if (!plan && (!items || items.length === 0)) return;
+        authState.hasSyncedData = true;
 
         // 未ログイン状態でも、拡張機能がログイン済み Google アカウントを検出していれば自動認証反映
         let baseAccount = authState.account;
@@ -499,7 +505,7 @@
               picture: profile?.picture || null,
             },
             authMode: 'extension_auto',
-            plan: plan || 'ai-pro',
+            plan: plan || null,
             overrides: {},
             collectionLog: [],
           };
@@ -513,18 +519,20 @@
           };
         }
 
-        const targetPlan = plan || baseAccount.plan || 'ai-pro';
+        const targetPlan = plan || baseAccount.plan || null;
         const overrides = { ...(baseAccount.overrides || {}) };
-        for (const item of items || []) {
-          if (!item.benefitId) continue;
-          overrides[`${targetPlan}:${item.benefitId}`] = {
-            ...(overrides[`${targetPlan}:${item.benefitId}`] || {}),
-            status: item.status,
-            remaining: item.remaining,
-            total: item.total,
-            noteLeft: item.noteLeft,
-            unclaimedUsd: item.unclaimedUsd,
-          };
+        if (targetPlan) {
+          for (const item of items || []) {
+            if (!item.benefitId) continue;
+            overrides[`${targetPlan}:${item.benefitId}`] = {
+              ...(overrides[`${targetPlan}:${item.benefitId}`] || {}),
+              status: item.status,
+              remaining: item.remaining,
+              total: item.total,
+              noteLeft: item.noteLeft,
+              unclaimedUsd: item.unclaimedUsd,
+            };
+          }
         }
         applyAccountToDashboard({
           ...baseAccount,
@@ -601,12 +609,20 @@
       });
     }
     dom.signOutBtn.addEventListener('click', () => {
+      const prevEmail = authState.account?.profile?.email;
       authState.account = null;
       authState.accessToken = null;
       authState.hasSyncedData = false;
       saveAuthConfig();
       renderAuthUi();
       window.postMessage({ type: 'GOE_CLEAR_EXTENSION_CACHE' }, '*');
+      if (authState.serverOnline && prevEmail) {
+        fetch(`${SYNC_SERVER_BASE}/api/account/logout`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: prevEmail }),
+        }).catch(() => {});
+      }
       if (window.GoogleOneDashboard) {
         window.GoogleOneDashboard.resetState();
       }

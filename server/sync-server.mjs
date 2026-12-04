@@ -1,5 +1,11 @@
 /**
- * Google One Expand — 最小権限 Google認証・データ収集＆ローカル同期サーバー
+ * Google One Expand — Google認証・データ収集＆Google Drive同期サーバー
+ *
+ * 動作確認を最優先した最小構成のローカルサーバーです（外部パッケージ不要・Node.js標準モジュールのみ）。
+ * 1. Drop/ の静的ファイル配信 (http://localhost:8787)
+ * 2. Google OAuth アクセストークンを用いた実アカウント＆実ストレージ容量の取得 (Google API v3)
+ * 3. この Google Drive フォルダ内 (Drop/server/drive-store/) へのアカウント別特典・残高データの永続保存
+ * 4. Chrome拡張機能 (Drop/extension/) から収集されたポータル実データの受信・マージ
  */
 
 import http from 'node:http';
@@ -26,15 +32,36 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
 };
 
+/**
+ * Google Drive 保存先ディレクトリを初期化する
+ */
 async function ensureStoreDir() {
   await fs.mkdir(DRIVE_STORE_DIR, { recursive: true });
 }
 
+/**
+ * メールアドレスから安全なファイル名を生成する
+ */
 function getAccountFilePath(email) {
   const hash = crypto.createHash('sha256').update(String(email).toLowerCase()).digest('hex').slice(0, 16);
   return path.join(DRIVE_STORE_DIR, `account_${hash}.json`);
 }
 
+/**
+ * Google Drive のストレージ上限（バイト数）から Google AI プランを推定する
+ */
+function inferPlanFromQuotaBytes(limitBytes) {
+  const gb = Number(limitBytes || 0) / (1024 ** 3);
+  if (gb >= 25000) return 'ai-ultra-20x'; // 30 TB 相当
+  if (gb >= 15000) return 'ai-ultra-5x';  // 20 TB 相当
+  if (gb >= 1500) return 'ai-pro';        // 2 TB 〜 5 TB 相当
+  if (gb >= 200) return 'ai-plus';        // 400 GB 相当
+  return 'ai-pro';
+}
+
+/**
+ * アカウントデータを Google Drive フォルダから読み込む
+ */
 async function loadAccountRecord(email) {
   try {
     const raw = await fs.readFile(getAccountFilePath(email), 'utf8');
@@ -44,6 +71,9 @@ async function loadAccountRecord(email) {
   }
 }
 
+/**
+ * アカウントデータを Google Drive フォルダへ保存する
+ */
 async function saveAccountRecord(record) {
   await ensureStoreDir();
   const updated = {
@@ -55,6 +85,7 @@ async function saveAccountRecord(record) {
     JSON.stringify(updated, null, 2) + '\n',
     'utf8'
   );
+  // 拡張機能などからメール未指定時に参照できる最新アカウント情報も記録
   await fs.writeFile(
     path.join(DRIVE_STORE_DIR, 'latest-session.json'),
     JSON.stringify({ email: updated.profile.email, updatedAt: updated.updatedAt }, null, 2) + '\n',
@@ -63,6 +94,9 @@ async function saveAccountRecord(record) {
   return updated;
 }
 
+/**
+ * リクエストボディを JSON として読み込む
+ */
 async function readJsonBody(req) {
   const chunks = [];
   for await (const chunk of req) {
@@ -72,6 +106,9 @@ async function readJsonBody(req) {
   return text ? JSON.parse(text) : {};
 }
 
+/**
+ * JSON レスポンスを送信する（動作確認優先のため CORS を広く許可）
+ */
 function sendJson(res, status, data) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -82,6 +119,13 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
+/**
+ * Google OAuth アクセストークンで実アカウント情報＋Driveストレージ容量を取得する
+ */
+/**
+ * Google OAuth アクセストークンで実アカウント情報（プロフィールのみ・最小権限）を取得する
+ * ※ ユーザーの不安を避けるため、Google Drive API のアクセス権限は一切要求しません。
+ */
 async function fetchGoogleProfileOnly(accessToken) {
   const userRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -99,6 +143,9 @@ async function fetchGoogleProfileOnly(accessToken) {
   };
 }
 
+/**
+ * API ルーティング処理
+ */
 async function handleApi(req, res, parsedUrl) {
   const { pathname, searchParams } = parsedUrl;
 
@@ -112,6 +159,7 @@ async function handleApi(req, res, parsedUrl) {
     return;
   }
 
+  // 1. ヘルスチェック
   if (req.method === 'GET' && pathname === '/api/health') {
     await ensureStoreDir();
     sendJson(res, 200, {
@@ -123,6 +171,7 @@ async function handleApi(req, res, parsedUrl) {
     return;
   }
 
+  // 2. Google OAuth 認証（プロフィールのみ取得・Drive権限不要）
   if (req.method === 'POST' && pathname === '/api/auth/google') {
     try {
       const body = await readJsonBody(req);
@@ -147,7 +196,7 @@ async function handleApi(req, res, parsedUrl) {
       }
 
       const existing = await loadAccountRecord(profile.email);
-      const activePlan = requestedPlan || existing?.plan || 'ai-pro';
+      const activePlan = requestedPlan || existing?.plan || null;
 
       const record = await saveAccountRecord({
         profile,
@@ -171,6 +220,7 @@ async function handleApi(req, res, parsedUrl) {
     return;
   }
 
+  // 3. 保存済みアカウントデータ取得
   if (req.method === 'GET' && pathname === '/api/account') {
     let email = searchParams.get('email');
     if (!email) {
@@ -191,6 +241,7 @@ async function handleApi(req, res, parsedUrl) {
     return;
   }
 
+  // 4. ダッシュボードからの状態保存（Google Drive フォルダへ永続化）
   if (req.method === 'POST' && pathname === '/api/account/sync') {
     try {
       const body = await readJsonBody(req);
@@ -215,6 +266,7 @@ async function handleApi(req, res, parsedUrl) {
     return;
   }
 
+  // 5. Chrome 拡張機能からのポータル実データ収集エンドポイント
   if (req.method === 'POST' && pathname === '/api/extension/collect') {
     try {
       const body = await readJsonBody(req);
@@ -235,21 +287,25 @@ async function handleApi(req, res, parsedUrl) {
         return;
       }
 
-      const plan = body.plan || existing.plan || 'ai-pro';
+      const plan = body.plan || existing.plan || null;
       const overrides = { ...(existing.overrides || {}) };
       const items = Array.isArray(body.items) ? body.items : [];
 
-      for (const item of items) {
-        if (!item.benefitId) continue;
-        const key = `${plan}:${item.benefitId}`;
-        overrides[key] = {
-          ...(overrides[key] || {}),
-          status: item.status || overrides[key]?.status,
-          remaining: typeof item.remaining === 'number' ? item.remaining : overrides[key]?.remaining,
-          unclaimedUsd: typeof item.unclaimedUsd === 'number' ? item.unclaimedUsd : overrides[key]?.unclaimedUsd,
-          collectedSource: body.source || 'Chrome Extension',
-          collectedAt: new Date().toISOString(),
-        };
+      if (plan) {
+        for (const item of items) {
+          if (!item.benefitId) continue;
+          const key = `${plan}:${item.benefitId}`;
+          overrides[key] = {
+            ...(overrides[key] || {}),
+            status: item.status || overrides[key]?.status,
+            remaining: typeof item.remaining === 'number' ? item.remaining : overrides[key]?.remaining,
+            total: typeof item.total === 'number' ? item.total : overrides[key]?.total,
+            noteLeft: typeof item.noteLeft === 'string' ? item.noteLeft : overrides[key]?.noteLeft,
+            unclaimedUsd: typeof item.unclaimedUsd === 'number' ? item.unclaimedUsd : overrides[key]?.unclaimedUsd,
+            collectedSource: body.source || 'Chrome Extension',
+            collectedAt: new Date().toISOString(),
+          };
+        }
       }
 
       const saved = await saveAccountRecord({
@@ -273,14 +329,33 @@ async function handleApi(req, res, parsedUrl) {
     return;
   }
 
+  // 6. ログアウト時のサーバー側キャッシュ完全削除エンドポイント
+  if (req.method === 'POST' && pathname === '/api/account/logout') {
+    try {
+      const body = await readJsonBody(req);
+      if (body.email) {
+        await fs.unlink(getAccountFilePath(body.email)).catch(() => {});
+      }
+      await fs.unlink(path.join(DRIVE_STORE_DIR, 'latest-session.json')).catch(() => {});
+      sendJson(res, 200, { ok: true });
+    } catch (err) {
+      sendJson(res, 500, { ok: false, error: err.message });
+    }
+    return;
+  }
+
   sendJson(res, 404, { ok: false, error: 'API endpoint not found' });
 }
 
+/**
+ * 静的ファイル配信 (Drop/ 配下)
+ */
 async function handleStatic(req, res, parsedUrl) {
   let reqPath = parsedUrl.pathname === '/' ? '/index.html' : parsedUrl.pathname;
   const safePath = path.normalize(reqPath).replace(/^(\.\.[/\\])+/, '');
   const fullPath = path.join(DROP_DIR, safePath);
 
+  // server/drive-store への直接アクセスのみ簡易保護
   if (fullPath.startsWith(DRIVE_STORE_DIR)) {
     res.writeHead(403);
     res.end('Forbidden');
