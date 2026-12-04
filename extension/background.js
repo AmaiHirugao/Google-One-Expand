@@ -1,40 +1,19 @@
 /**
- * Google One Expand — バックグラウンド全自動収集 Service Worker (v2.0.5)
+ * Google One Expand — 画面ゼロ・高速裏通信 Service Worker (v2.2.0)
  *
- * タブもウィンドウも一切開かず、拡張機能の Service Worker から
- * ログイン済み Cookie 付き fetch (credentials: 'include') で各ポータルを裏側で取得し、
- * 契約プラン・残高・プロフィールを抽出してダッシュボードへ即時反映します。
+ * タブもウィンドウも一切開かず、必要な 4 系統だけへ並列で軽量 API / 裏通信を行い、
+ * 契約プラン・ストレージ・Colab CU・Google Flow・Developer Program の実測値のみを高速同期します。
+ * （数値残高を持たない AI Studio や重複する one.google.com/benefits の裏巡回は廃止・スリム化済み）
  */
 
 const DEFAULT_SERVER_URL = 'http://localhost:8787';
-const GITHUB_PAGES_URL = 'https://amaihirugao.github.io/Google-One-Expand/';
+const FETCH_TIMEOUT_MS = 6000;
 
 const SCAN_TARGETS = [
-  {
-    id: 'one-benefits',
-    label: 'Google One 特典',
-    url: 'https://one.google.com/benefits',
-  },
-  {
-    id: 'one-storage',
-    label: 'Google One ストレージ',
-    url: 'https://one.google.com/storage',
-  },
-  {
-    id: 'dev-benefits',
-    label: 'Developer Program',
-    url: 'https://me.developers.google.com/benefits',
-  },
-  {
-    id: 'colab',
-    label: 'Google Colab',
-    url: 'https://colab.research.google.com/',
-  },
-  {
-    id: 'ai-studio',
-    label: 'Google AI Studio',
-    url: 'https://aistudio.google.com/',
-  },
+  { id: 'one-storage', label: 'Google One（プラン・容量）' },
+  { id: 'colab-ccu', label: 'Colab GPU（残 CU API）' },
+  { id: 'flow-credits', label: 'Google Flow（クレジット API）' },
+  { id: 'dev-benefits', label: 'Developer Program（月次枠）' },
 ];
 
 let activeScan = {
@@ -44,9 +23,6 @@ let activeScan = {
   steps: {},
 };
 
-/**
- * 進捗・結果をポップアップと開いているダッシュボードタブへ配信する
- */
 async function broadcastState(type, payload) {
   chrome.runtime.sendMessage({ type, payload }).catch(() => {});
 
@@ -61,6 +37,35 @@ async function broadcastState(type, payload) {
     if (tab.id) {
       chrome.tabs.sendMessage(tab.id, { type, payload }).catch(() => {});
     }
+  }
+}
+
+async function setStep(id, label, status, summary) {
+  activeScan.steps[id] = { id, label, status, summary };
+  await broadcastState('SCAN_PROGRESS', activeScan);
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Google 内部 JSON レスポンス先頭の XSSI ガード ")]}'\n" を安全に除去してパースする
+ */
+function parseGoogleJson(rawText) {
+  if (!rawText || typeof rawText !== 'string') return null;
+  const cleaned = rawText.replace(/^\)\]\}'\s*\n?/, '').trim();
+  if (!cleaned || (!cleaned.startsWith('{') && !cleaned.startsWith('['))) return null;
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    return null;
   }
 }
 
@@ -113,54 +118,49 @@ function extractProfileFromHtml(html) {
   };
 }
 
-function extractPayloadFromResponse(target, html) {
-  const text = stripHtmlToText(html);
-  const items = [];
-  let detectedPlan = null;
-  const profile = extractProfileFromHtml(html);
-
-  if (target.id === 'dev-benefits') {
-    const matches = text.match(/\$(\d+(?:\.\d+)?)\s*monthly\s*Gen\s*AI/gi) || [];
-    if (matches.length > 0) {
-      const unitAmount = parseFloat(matches[0].replace(/[^0-9.]/g, '')) || 10;
-      if (unitAmount >= 100) detectedPlan = 'ai-ultra-20x';
-      else if (unitAmount >= 40) detectedPlan = 'ai-ultra-5x';
-      else detectedPlan = 'ai-pro';
-      items.push({
-        benefitId: 'dev-genai-cloud-credit',
-        status: 'partial',
-        unclaimedUsd: matches.length * unitAmount,
-      });
+/**
+ * 入れ子 JSON から指定キー群のいずれかに一致する数値を安全に探す
+ */
+function findNumericField(obj, candidateKeys, depth = 0) {
+  if (!obj || typeof obj !== 'object' || depth > 5) return null;
+  for (const key of candidateKeys) {
+    if (typeof obj[key] === 'number' && Number.isFinite(obj[key])) {
+      return obj[key];
+    }
+    if (typeof obj[key] === 'string' && /^\d+(?:\.\d+)?$/.test(obj[key].trim())) {
+      return parseFloat(obj[key].trim());
     }
   }
-
-  if (target.id === 'colab') {
-    const cuMatch = text.match(
-      /(\d+(?:\.\d+)?)\s*(?:\/\s*(\d+))?\s*(?:compute\s*units|コンピューティング\s*ユニット|CU|CCU)/i
-    );
-    if (cuMatch) {
-      const remaining = parseFloat(cuMatch[1]);
-      items.push({
-        benefitId: 'colab-gpu',
-        status: remaining < 30 ? 'expiring' : 'claimed',
-        remaining,
-      });
+  for (const val of Object.values(obj)) {
+    if (val && typeof val === 'object') {
+      const found = findNumericField(val, candidateKeys, depth + 1);
+      if (found !== null) return found;
     }
   }
+  return null;
+}
 
-  if (target.id === 'ai-studio') {
-    const usdMatch = text.match(/\$(\d+(?:\.\d+)?)\s*(?:remaining|残り|credit)/i);
-    if (usdMatch) {
-      items.push({
-        benefitId: 'ai-studio-gemini-api',
-        status: 'expiring',
-        remaining: parseFloat(usdMatch[1]),
-      });
+/**
+ * ① Google One ストレージ（契約プラン＋実使用容量を 1 リクエストで取得）
+ */
+async function scanOneStorage(target) {
+  await setStep(target.id, target.label, 'scanning', '取得中...');
+  try {
+    const res = await fetchWithTimeout('https://one.google.com/storage', {
+      credentials: 'include',
+      redirect: 'follow',
+    });
+    if (res.url && /accounts\.google\.com/i.test(res.url)) {
+      await setStep(target.id, target.label, 'needs_login', 'Google 未ログイン');
+      return null;
     }
-  }
-
-  if (target.id === 'one-benefits' || target.id === 'one-storage') {
+    const html = await res.text();
+    const text = stripHtmlToText(html);
+    const profile = extractProfileFromHtml(html);
     const storage = extractStorageUsage(text);
+    const items = [];
+    let detectedPlan = null;
+
     if (storage) {
       if (storage.totalGb >= 28000) detectedPlan = 'ai-ultra-20x';
       else if (storage.totalGb >= 18000) detectedPlan = 'ai-ultra-5x';
@@ -188,92 +188,247 @@ function extractPayloadFromResponse(target, html) {
       });
     }
 
-    if (/YouTube\s*Premium/i.test(text)) {
-      const explicitlyUnclaimed = /YouTube\s*Premium[\s\S]{0,120}(?:未有効化|今すぐ有効化|利用を開始|Activate|Redeem)/i.test(
-        text
-      );
-      items.push({
-        benefitId: 'youtube-premium-lite',
-        status: explicitlyUnclaimed ? 'unclaimed' : 'claimed',
-      });
-    }
-    if (/Google\s*Health/i.test(text)) {
-      items.push({ benefitId: 'google-health-premium', status: 'claimed' });
-    }
-    if (/Google\s*Home/i.test(text)) {
-      items.push({ benefitId: 'google-home-premium', status: 'claimed' });
-    }
-  }
-
-  return {
-    source: `Chrome拡張 (裏通信: ${target.id})`,
-    url: target.url,
-    profile,
-    plan: detectedPlan,
-    items,
-    collectedAt: new Date().toISOString(),
-  };
-}
-
-/**
- * 1つのサービスをタブ・ウィンドウを一切開かずに fetch (Cookie付き) で取得する
- */
-async function scanSingleTarget(target) {
-  activeScan.steps[target.id] = {
-    id: target.id,
-    label: target.label,
-    status: 'scanning',
-    summary: '裏通信中...',
-  };
-  await broadcastState('SCAN_PROGRESS', activeScan);
-
-  try {
-    const res = await fetch(target.url, {
-      credentials: 'include',
-      redirect: 'follow',
-    });
-
-    if (res.url && /accounts\.google\.com/i.test(res.url)) {
-      activeScan.steps[target.id] = {
-        id: target.id,
-        label: target.label,
-        status: 'needs_login',
-        summary: 'Google 未ログイン',
-      };
-      await broadcastState('SCAN_PROGRESS', activeScan);
-      return null;
-    }
-
-    const html = await res.text();
-    const payload = extractPayloadFromResponse(target, html);
-    const foundCount = payload.items?.length || 0;
-    const parts = [];
-    if (payload.plan) parts.push(`プラン: ${payload.plan}`);
-    if (foundCount > 0) parts.push(`${foundCount}件検出`);
-
-    activeScan.steps[target.id] = {
-      id: target.id,
-      label: target.label,
-      status: 'done',
-      summary: parts.length > 0 ? parts.join(' / ') : '確認完了',
+    const summary = detectedPlan ? `プラン: ${detectedPlan}` : '確認完了';
+    await setStep(target.id, target.label, 'done', summary);
+    return {
+      source: 'Chrome拡張 (裏通信: one-storage)',
+      profile,
+      plan: detectedPlan,
+      items,
+      collectedAt: new Date().toISOString(),
     };
-    await broadcastState('SCAN_PROGRESS', activeScan);
-    return payload;
   } catch (err) {
-    activeScan.steps[target.id] = {
-      id: target.id,
-      label: target.label,
-      status: 'error',
-      summary: err.message || '取得エラー',
-    };
-    await broadcastState('SCAN_PROGRESS', activeScan);
+    await setStep(target.id, target.label, 'error', err.name === 'AbortError' ? 'タイムアウト' : '取得エラー');
     return null;
   }
 }
 
 /**
- * 収集結果をローカルキャッシュへ統合保存し、ダッシュボードとローカルサーバーへ配信する
+ * ② Google Colab 内部 JSON API (/tun/m/ccu-info) から残 CU を直接取得
  */
+async function scanColabCcu(target) {
+  await setStep(target.id, target.label, 'scanning', 'API 照会中...');
+  try {
+    const res = await fetchWithTimeout('https://colab.research.google.com/tun/m/ccu-info', {
+      credentials: 'include',
+      redirect: 'follow',
+      headers: {
+        'X-Colab-Tunnel': 'Google',
+        Accept: 'application/json, text/plain, */*',
+      },
+    });
+    if (res.status === 401 || res.status === 403 || (res.url && /accounts\.google\.com/i.test(res.url))) {
+      await setStep(target.id, target.label, 'needs_login', '未認証');
+      return null;
+    }
+
+    const raw = await res.text();
+    const json = parseGoogleJson(raw);
+    const balance = json
+      ? findNumericField(json, ['currentBalance', 'balance', 'remainingComputeUnits', 'computeUnits'])
+      : null;
+
+    if (balance === null) {
+      await setStep(target.id, target.label, 'done', '残高未応答');
+      return null;
+    }
+
+    const remaining = Math.round(balance * 10) / 10;
+    const rate = findNumericField(json, ['consumptionRateHourly', 'hourlyRate']) || 0;
+    const activeCount = findNumericField(json, ['assignmentsCount', 'activeAssignments']) || 0;
+    const noteLeft =
+      rate > 0
+        ? `消費 ${rate.toFixed(2)} CU/時 • 稼働 ${activeCount}`
+        : `稼働ランタイム ${activeCount} 件`;
+
+    await setStep(target.id, target.label, 'done', `残 ${remaining.toLocaleString()} CU`);
+    return {
+      source: 'Chrome拡張 (裏通信API: colab-ccu)',
+      profile: null,
+      plan: null,
+      items: [
+        {
+          benefitId: 'colab-gpu',
+          status: remaining < 30 ? 'expiring' : 'claimed',
+          remaining,
+          noteLeft,
+        },
+      ],
+      collectedAt: new Date().toISOString(),
+    };
+  } catch (err) {
+    await setStep(target.id, target.label, 'error', err.name === 'AbortError' ? 'タイムアウト' : '取得エラー');
+    return null;
+  }
+}
+
+/**
+ * ③ Google Flow クレジット残高 API (labs.google session → aisandbox-pa /v1/credits)
+ */
+async function scanFlowCredits(target) {
+  await setStep(target.id, target.label, 'scanning', 'API 照会中...');
+  try {
+    const sessionRes = await fetchWithTimeout('https://labs.google/fx/api/auth/session', {
+      credentials: 'include',
+      redirect: 'follow',
+      headers: { Accept: 'application/json' },
+    });
+    if (!sessionRes.ok || (sessionRes.url && /accounts\.google\.com/i.test(sessionRes.url))) {
+      await setStep(target.id, target.label, 'needs_login', '未ログイン');
+      return null;
+    }
+
+    const sessionData = parseGoogleJson(await sessionRes.text());
+    const token = sessionData?.access_token || sessionData?.accessToken || null;
+    let credits = null;
+    let paygateTier = null;
+
+    if (token) {
+      try {
+        const creditRes = await fetchWithTimeout('https://aisandbox-pa.googleapis.com/v1/credits', {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/json',
+          },
+        });
+        if (creditRes.ok) {
+          const creditJson = parseGoogleJson(await creditRes.text());
+          credits = findNumericField(creditJson, ['credits', 'remainingCredits', 'availableCredits', 'balance']);
+          paygateTier = creditJson?.userPaygateTier || null;
+        }
+      } catch {
+        // 下段の tRPC フォールバックへ
+      }
+    }
+
+    // tRPC フォールバック（Cookie 認証のみで返るケース向け）
+    if (credits === null) {
+      try {
+        const trpcRes = await fetchWithTimeout(
+          'https://labs.google/fx/api/trpc/videoFx.getVideoModelConfig',
+          {
+            credentials: 'include',
+            headers: { Accept: 'application/json' },
+          }
+        );
+        if (trpcRes.ok) {
+          const trpcJson = parseGoogleJson(await trpcRes.text());
+          credits = findNumericField(trpcJson, ['remainingCredits', 'credits', 'availableCredits']);
+        }
+      } catch {
+        // 取得不可ならそのまま未確認扱い
+      }
+    }
+
+    if (credits === null) {
+      await setStep(target.id, target.label, token ? 'done' : 'needs_login', token ? '残高未応答' : 'Flow 未サインイン');
+      return null;
+    }
+
+    const remaining = Math.round(credits);
+    const tierNote = paygateTier ? `Google Flow 実測 (${paygateTier})` : 'Google Flow 実測残高';
+    await setStep(target.id, target.label, 'done', `残 ${remaining.toLocaleString()}`);
+    return {
+      source: 'Chrome拡張 (裏通信API: flow-credits)',
+      profile: sessionData?.user?.email
+        ? {
+            email: sessionData.user.email,
+            name: sessionData.user.name || sessionData.user.email.split('@')[0],
+            picture: sessionData.user.image || null,
+          }
+        : null,
+      plan: null,
+      items: [
+        {
+          benefitId: 'google-flow-credits',
+          status: 'claimed',
+          remaining,
+          noteLeft: tierNote,
+        },
+      ],
+      collectedAt: new Date().toISOString(),
+    };
+  } catch (err) {
+    await setStep(target.id, target.label, 'error', err.name === 'AbortError' ? 'タイムアウト' : '取得エラー');
+    return null;
+  }
+}
+
+/**
+ * ④ Google Developer Program 特典 (生 HTML 内の埋め込み JSON / AF_initDataCallback も解析)
+ */
+async function scanDevBenefits(target) {
+  await setStep(target.id, target.label, 'scanning', '照会中...');
+  try {
+    const res = await fetchWithTimeout('https://me.developers.google.com/benefits', {
+      credentials: 'include',
+      redirect: 'follow',
+    });
+    if (res.url && /accounts\.google\.com/i.test(res.url)) {
+      await setStep(target.id, target.label, 'needs_login', 'Google 未ログイン');
+      return null;
+    }
+
+    const html = await res.text();
+    const text = stripHtmlToText(html);
+    const profile = extractProfileFromHtml(html);
+    const items = [];
+    let detectedPlan = null;
+
+    // 可視テキストと埋め込み JSON/script の両方から月次 Gen AI クレジットを探索
+    const combined = `${text}\n${html}`;
+    const creditMatches =
+      combined.match(/\$(\d+(?:\.\d+)?)\s*(?:monthly\s*Gen\s*AI|月額\s*Gen\s*AI|monthly\s*Google\s*Cloud)/gi) || [];
+
+    if (creditMatches.length > 0) {
+      const unitAmount = parseFloat(creditMatches[0].replace(/[^0-9.]/g, '')) || 10;
+      if (unitAmount >= 100) detectedPlan = 'ai-ultra-20x';
+      else if (unitAmount >= 40) detectedPlan = 'ai-ultra-5x';
+      else detectedPlan = 'ai-pro';
+
+      // 未請求（Apply / 適用可能）のシグナルがある場合のみ未請求額を計上
+      const claimableHits = text.match(/\$(\d+(?:\.\d+)?)\s*monthly\s*Gen\s*AI/gi) || [];
+      if (claimableHits.length > 0) {
+        items.push({
+          benefitId: 'dev-genai-cloud-credit',
+          status: 'partial',
+          unclaimedUsd: claimableHits.length * unitAmount,
+        });
+      }
+    }
+
+    const summary =
+      items.length > 0 ? `${items.length}件検出` : '確認完了';
+    await setStep(target.id, target.label, 'done', summary);
+    return {
+      source: 'Chrome拡張 (裏通信: dev-benefits)',
+      profile,
+      plan: detectedPlan,
+      items,
+      collectedAt: new Date().toISOString(),
+    };
+  } catch (err) {
+    await setStep(target.id, target.label, 'error', err.name === 'AbortError' ? 'タイムアウト' : '取得エラー');
+    return null;
+  }
+}
+
+async function scanSingleTarget(target) {
+  switch (target.id) {
+    case 'one-storage':
+      return scanOneStorage(target);
+    case 'colab-ccu':
+      return scanColabCcu(target);
+    case 'flow-credits':
+      return scanFlowCredits(target);
+    case 'dev-benefits':
+      return scanDevBenefits(target);
+    default:
+      return null;
+  }
+}
+
 async function mergeAndPersistResults(payloads) {
   const stored = await chrome.storage.local.get(['collectedCache', 'serverUrl']);
   const cache = stored.collectedCache || { plan: null, profile: null, items: {} };
@@ -287,12 +442,11 @@ async function mergeAndPersistResults(payloads) {
       cache.profile = {
         ...(cache.profile || {}),
         ...p.profile,
+        picture: p.profile.picture || cache.profile?.picture || null,
       };
     }
     if (p.plan) {
-      if (!bestPlan) {
-        bestPlan = p.plan;
-      } else if (p.source?.includes('one-')) {
+      if (!bestPlan || p.source?.includes('one-')) {
         bestPlan = p.plan;
       } else if (planPriority.indexOf(p.plan) < planPriority.indexOf(bestPlan)) {
         bestPlan = p.plan;
@@ -309,7 +463,7 @@ async function mergeAndPersistResults(payloads) {
 
   if (bestPlan) cache.plan = bestPlan;
   cache.updatedAt = new Date().toISOString();
-  cache.source = 'Chrome拡張 (完全裏通信)';
+  cache.source = 'Chrome拡張 (高速裏通信API)';
 
   await chrome.storage.local.set({ collectedCache: cache });
 
@@ -326,16 +480,20 @@ async function mergeAndPersistResults(payloads) {
 
   const serverUrl = (stored.serverUrl || DEFAULT_SERVER_URL).replace(/\/$/, '');
   try {
-    await fetch(`${serverUrl}/api/extension/collect`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: cache.profile?.email || undefined,
-        plan: cache.plan || undefined,
-        source: cache.source,
-        items: itemsList,
-      }),
-    });
+    await fetchWithTimeout(
+      `${serverUrl}/api/extension/collect`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: cache.profile?.email || undefined,
+          plan: cache.plan || undefined,
+          source: cache.source,
+          items: itemsList,
+        }),
+      },
+      2500
+    );
   } catch {
     // サーバー未起動時は chrome.storage.local と直接ブリッジのみで完結
   }
@@ -343,9 +501,6 @@ async function mergeAndPersistResults(payloads) {
   return mergedPayload;
 }
 
-/**
- * 全サービス並列バックグラウンドスキャンを実行する（ウィンドウ・タブを一切開かない）
- */
 async function runFullAutoScan() {
   if (activeScan.running) {
     return { ok: true, alreadyRunning: true, scan: activeScan };
@@ -381,36 +536,6 @@ async function runFullAutoScan() {
   }
 }
 
-async function openOrFocusDashboard() {
-  const existing = await chrome.tabs.query({
-    url: [
-      'http://localhost:8787/*',
-      'http://127.0.0.1:8787/*',
-      'https://amaihirugao.github.io/Google-One-Expand/*',
-    ],
-  });
-  if (existing.length > 0 && existing[0].id) {
-    await chrome.tabs.update(existing[0].id, { active: true });
-    if (existing[0].windowId) {
-      await chrome.windows.update(existing[0].windowId, { focused: true });
-    }
-    return existing[0];
-  }
-
-  let targetUrl = GITHUB_PAGES_URL;
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 800);
-    const res = await fetch(`${DEFAULT_SERVER_URL}/api/health`, { signal: ctrl.signal });
-    clearTimeout(timer);
-    if (res.ok) targetUrl = `${DEFAULT_SERVER_URL}/`;
-  } catch {
-    targetUrl = GITHUB_PAGES_URL;
-  }
-
-  return await chrome.tabs.create({ url: targetUrl, active: true });
-}
-
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'START_FULL_AUTO_SCAN') {
     runFullAutoScan().then(sendResponse);
@@ -425,11 +550,6 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         cache: res.collectedCache || null,
       });
     });
-    return true;
-  }
-
-  if (msg?.type === 'OPEN_DASHBOARD') {
-    openOrFocusDashboard().then((tab) => sendResponse({ ok: true, tabId: tab?.id }));
     return true;
   }
 

@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
-  "name": "Google One Expand — ワンクリック全自動同期",
-  "version": "2.1.1",
-  "description": "ワンクリックで Google One・Developer Program・Colab・AI Studio を裏側で自動巡回し、契約プランと特典残高をダッシュボードへ即時反映します。",
-  "permissions": ["storage", "tabs", "scripting"],
+  "name": "Google One Expand",
+  "version": "2.2.0",
+  "description": "画面を一切開かず裏通信APIで Google One・Colab・Flow・Developer Program のプランとクレジット残高を高速同期します。",
+  "permissions": ["storage", "tabs"],
   "host_permissions": [
     "https://one.google.com/*",
-    "https://me.developers.google.com/*",
     "https://colab.research.google.com/*",
-    "https://aistudio.google.com/*",
+    "https://labs.google/*",
+    "https://aisandbox-pa.googleapis.com/*",
+    "https://me.developers.google.com/*",
     "http://localhost:8787/*",
     "http://127.0.0.1:8787/*",
     "https://amaihirugao.github.io/*"
@@ -18,15 +19,15 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Google One Expand — ワンクリック全自動同期"
+    "default_title": "Google One Expand"
   },
   "content_scripts": [
     {
       "matches": [
         "https://one.google.com/*",
-        "https://me.developers.google.com/*",
         "https://colab.research.google.com/*",
-        "https://aistudio.google.com/*"
+        "https://labs.google/*",
+        "https://me.developers.google.com/*"
       ],
       "js": ["content.js"],
       "run_at": "document_idle"

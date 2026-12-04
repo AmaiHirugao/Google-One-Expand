@@ -1,19 +1,17 @@
 /**
- * Google One Expand — ステータス表示専用ポップアップ (v2.1.1)
+ * Google One Expand — ステータス表示専用ポップアップ (v2.2.0)
  *
- * 操作ボタンは一切置かず、Web ダッシュボードのログインをトリガーとした
- * バックグラウンド同期のステータスのみを表示します。
+ * 画面ゼロ・裏通信APIによる高速同期のステータスのみを表示します。
  */
 
 const stepList = document.getElementById('stepList');
 const summaryBox = document.getElementById('summaryBox');
 
 const DEFAULT_STEPS = [
-  { id: 'one-benefits', label: 'Google One 特典', status: 'idle', summary: '待機中' },
-  { id: 'one-storage', label: 'Google One ストレージ', status: 'idle', summary: '待機中' },
-  { id: 'dev-benefits', label: 'Developer Program', status: 'idle', summary: '待機中' },
-  { id: 'colab', label: 'Google Colab', status: 'idle', summary: '待機中' },
-  { id: 'ai-studio', label: 'Google AI Studio', status: 'idle', summary: '待機中' },
+  { id: 'one-storage', label: 'Google One（プラン・容量）', status: 'idle', summary: '待機中' },
+  { id: 'colab-ccu', label: 'Colab GPU（残 CU API）', status: 'idle', summary: '待機中' },
+  { id: 'flow-credits', label: 'Google Flow（クレジット API）', status: 'idle', summary: '待機中' },
+  { id: 'dev-benefits', label: 'Developer Program（月次枠）', status: 'idle', summary: '待機中' },
 ];
 
 const PLAN_LABELS = {

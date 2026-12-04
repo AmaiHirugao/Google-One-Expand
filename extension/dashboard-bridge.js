@@ -1,5 +1,5 @@
 /**
- * Google One Expand — ダッシュボード直接連携ブリッジ (v2.1.1)
+ * Google One Expand — ダッシュボード直接連携ブリッジ (v2.0.6)
  *
  * ダッシュボード（localhost / GitHub Pages）と拡張機能の background.js を接続し、
  * ワンクリック全自動巡回の起動・進捗表示・結果の即時流し込みを行います。
@@ -58,7 +58,7 @@ function postCacheToDashboard(cache) {
 }
 
 // 1. ダッシュボード起動時に拡張機能が有効であることを即通知＆キャッシュがあれば即時反映
-window.postMessage({ type: 'GOE_EXTENSION_READY', version: '2.1.1' }, '*');
+window.postMessage({ type: 'GOE_EXTENSION_READY', version: '2.2.0' }, '*');
 safeGetCache((res) => {
   if (res?.collectedCache) {
     postCacheToDashboard(res.collectedCache);
@@ -89,7 +89,7 @@ window.addEventListener('message', (event) => {
   if (event.source !== window || !event.data) return;
 
   if (event.data.type === 'GOE_PING_EXTENSION') {
-    window.postMessage({ type: 'GOE_EXTENSION_READY', version: '2.1.1' }, '*');
+    window.postMessage({ type: 'GOE_EXTENSION_READY', version: '2.2.0' }, '*');
     safeGetCache((res) => {
       if (res?.collectedCache) {
         postCacheToDashboard(res.collectedCache);
