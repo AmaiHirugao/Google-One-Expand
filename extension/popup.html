@@ -5,7 +5,7 @@
   <style>
     * { box-sizing: border-box; }
     body {
-      width: 320px;
+      width: 300px;
       font-family: -apple-system, BlinkMacSystemFont, 'Noto Sans JP', sans-serif;
       padding: 16px;
       margin: 0;
@@ -16,7 +16,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
     h1 {
       font-size: 14.5px;
@@ -38,44 +38,10 @@
       margin: 0 0 12px;
       line-height: 1.5;
     }
-    .primary-btn {
-      width: 100%;
-      padding: 10px 14px;
-      border: none;
-      border-radius: 999px;
-      background: #1a73e8;
-      color: #fff;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      transition: background 0.15s ease;
-    }
-    .primary-btn:hover { background: #1557b0; }
-    .primary-btn:disabled {
-      background: #aecbfa;
-      cursor: wait;
-    }
-    .secondary-btn {
-      width: 100%;
-      margin-top: 8px;
-      padding: 8px 14px;
-      border: 1px solid #dadce0;
-      border-radius: 999px;
-      background: #fff;
-      color: #1a73e8;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .secondary-btn:hover { background: #f8f9fa; }
     .steps {
       list-style: none;
       padding: 0;
-      margin: 12px 0 0;
+      margin: 0;
       border: 1px solid #e8eaed;
       border-radius: 10px;
       overflow: hidden;
@@ -110,16 +76,14 @@
 <body>
   <div class="header">
     <h1>Google One Expand</h1>
-    <span class="badge">v2.0.8</span>
+    <span class="badge">v2.1.1</span>
   </div>
   <p class="lead">
-    ワンクリックで契約プランとクレジット残高を自動同期し、ダッシュボードを開きます。
+    Web ダッシュボードで Google ログインすると、裏側で自動的に契約プランとクレジット残高を同期します。
   </p>
 
-  <button id="openDashboardBtn" class="primary-btn">ダッシュボードを開く</button>
-
   <ul id="stepList" class="steps"></ul>
-  <div id="summaryBox" class="summary-box">準備完了 — ボタンを押すと全サービスを裏側で自動収集します。</div>
+  <div id="summaryBox" class="summary-box">待機中 — ダッシュボードでのログインをトリガーに自動同期します。</div>
 
   <script src="popup.js"></script>
 </body>

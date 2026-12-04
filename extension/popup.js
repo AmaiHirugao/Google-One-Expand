@@ -1,11 +1,10 @@
 /**
- * Google One Expand — ゼロ設定ワンクリック ポップアップ制御 (v2.0.0)
+ * Google One Expand — ステータス表示専用ポップアップ (v2.1.1)
  *
- * URLやメールアドレスの手動入力を一切廃止し、ワンクリックで全サービスの
- * バックグラウンド自動巡回を開始して進捗をリアルタイム表示します。
+ * 操作ボタンは一切置かず、Web ダッシュボードのログインをトリガーとした
+ * バックグラウンド同期のステータスのみを表示します。
  */
 
-const openDashboardBtn = document.getElementById('openDashboardBtn');
 const stepList = document.getElementById('stepList');
 const summaryBox = document.getElementById('summaryBox');
 
@@ -56,34 +55,6 @@ function renderCacheSummary(cache) {
   summaryBox.innerHTML = `<strong>同期済み:</strong> ${email}${planName}（${count}件検出・${timeStr}）`;
 }
 
-function triggerFullAutoSync() {
-  summaryBox.textContent = '裏側で全サービスを確認しています...';
-
-  chrome.runtime.sendMessage({ type: 'START_FULL_AUTO_SCAN' }, (resp) => {
-    if (chrome.runtime.lastError) {
-      summaryBox.textContent = `エラー: ${chrome.runtime.lastError.message}`;
-      return;
-    }
-    if (resp?.scan) renderSteps(resp.scan);
-    if (resp?.ok && resp.data) {
-      const itemsMap = Object.fromEntries((resp.data.items || []).map((i) => [i.benefitId, i]));
-      renderCacheSummary({
-        plan: resp.data.plan,
-        profile: resp.data.profile,
-        items: itemsMap,
-        updatedAt: resp.data.updatedAt,
-      });
-    } else if (!resp?.ok) {
-      summaryBox.textContent = `同期中にエラーが発生しました: ${resp?.error || '不明なエラー'}`;
-    }
-  });
-}
-
-openDashboardBtn.addEventListener('click', () => {
-  triggerFullAutoSync();
-  chrome.runtime.sendMessage({ type: 'OPEN_DASHBOARD' });
-});
-
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.type === 'SCAN_PROGRESS' && msg.payload) {
     renderSteps(msg.payload);
@@ -99,7 +70,6 @@ chrome.runtime.onMessage.addListener((msg) => {
   }
 });
 
-// 初期表示：最新状態を読み込み、まだ一度も同期していなければ自動で即スキャン開始
 chrome.runtime.sendMessage({ type: 'GET_SCAN_STATUS' }, (resp) => {
   if (chrome.runtime.lastError) {
     renderSteps(null);
@@ -108,8 +78,5 @@ chrome.runtime.sendMessage({ type: 'GET_SCAN_STATUS' }, (resp) => {
   renderSteps(resp?.scan);
   if (resp?.cache && (resp.cache.plan || Object.keys(resp.cache.items || {}).length > 0)) {
     renderCacheSummary(resp.cache);
-  } else if (!resp?.scan?.running) {
-    // 初回ポップアップを開いた瞬間に自動スキャンをスタート
-    triggerFullAutoSync();
   }
 });
