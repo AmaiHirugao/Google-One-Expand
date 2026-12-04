@@ -43,6 +43,8 @@
     demoAuthBtn: document.getElementById('demoAuthBtn'),
     simulateExtCollectBtn: document.getElementById('simulateExtCollectBtn'),
     collectionLogList: document.getElementById('collectionLogList'),
+    extInstallBox: document.getElementById('extInstallBox'),
+    recheckExtBtn: document.getElementById('recheckExtBtn'),
   };
 
   function notify(msg) {
@@ -217,9 +219,19 @@
             account = await fetchGoogleProfileDirect(tokenResp.access_token);
           }
           applyAccountToDashboard(account);
-          // 拡張機能が導入されていれば即座に最新データを要求
-          window.postMessage({ type: 'GOE_REQUEST_EXTENSION_SYNC', email: account.profile.email }, '*');
-          notify(`ワンクリックログイン完了: ${account.profile.email}`);
+          // Page First トリガー：ログイン完了と同時に拡張機能の裏通信スキャンを強制発動
+          if (authState.extensionReady) {
+            if (dom.extInstallBox) dom.extInstallBox.hidden = true;
+            window.postMessage(
+              { type: 'GOE_REQUEST_EXTENSION_SYNC', email: account.profile.email, forceScan: true },
+              '*'
+            );
+            notify(`ログイン完了: プランと残高を自動取得しています...`);
+          } else {
+            if (dom.extInstallBox) dom.extInstallBox.hidden = false;
+            openAuthModal();
+            notify(`ログイン完了: 拡張機能を追加するとプラン・残高が自動取得されます`);
+          }
         } catch (err) {
           notify(`ログインに失敗しました: ${err.message}`);
         }
@@ -423,6 +435,7 @@
 
       if (event.data.type === 'GOE_EXTENSION_READY') {
         authState.extensionReady = true;
+        if (dom.extInstallBox) dom.extInstallBox.hidden = true;
         return;
       }
 
@@ -472,6 +485,8 @@
             ...(overrides[`${targetPlan}:${item.benefitId}`] || {}),
             status: item.status,
             remaining: item.remaining,
+            total: item.total,
+            noteLeft: item.noteLeft,
             unclaimedUsd: item.unclaimedUsd,
           };
         }
@@ -512,6 +527,20 @@
     dom.googleOAuthBtn.addEventListener('click', startGoogleOAuth);
     dom.demoAuthBtn.addEventListener('click', runDemoAuth);
     dom.simulateExtCollectBtn.addEventListener('click', simulateExtensionCollect);
+    if (dom.recheckExtBtn) {
+      dom.recheckExtBtn.addEventListener('click', () => {
+        window.postMessage({ type: 'GOE_PING_EXTENSION' }, '*');
+        setTimeout(() => {
+          if (authState.extensionReady) {
+            if (dom.extInstallBox) dom.extInstallBox.hidden = true;
+            window.postMessage({ type: 'GOE_REQUEST_EXTENSION_SYNC', forceScan: true }, '*');
+            notify('拡張機能を検出しました！プランと残高を自動取得しています...');
+          } else {
+            notify('拡張機能がまだ見つかりません。chrome://extensions から追加後にページをリロードしてください');
+          }
+        }, 250);
+      });
+    }
     dom.signOutBtn.addEventListener('click', () => {
       authState.account = null;
       authState.accessToken = null;

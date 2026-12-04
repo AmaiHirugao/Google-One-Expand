@@ -1280,3 +1280,17 @@ button.kpi-card:hover {
     display: none;
   }
 }
+
+.ext-install-box {
+  border: 1px solid #aecbfa;
+  background: #f4f8ff;
+}
+
+.ext-install-steps {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #d2e3fc;
+  line-height: 1.6;
+}

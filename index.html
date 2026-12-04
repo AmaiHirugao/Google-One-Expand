@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -311,6 +311,21 @@
           <button class="btn-outline-pill" id="signOutBtn" type="button">ログアウト</button>
         </div>
 
+        <!-- 拡張機能未導入時の案内（Page First トリガー） -->
+        <div class="modal-box ext-install-box" id="extInstallBox" hidden>
+          <h3>拡張機能を追加してプラン・残高を自動取得</h3>
+          <p class="text-muted-sm">
+            この Chrome には「Google One Expand」拡張機能がまだ追加されていません。拡張機能を追加すると、ログインと同時に契約プラン・残高・ステータスが自動で揃います。
+          </p>
+          <div class="ext-install-steps text-muted-sm">
+            1. <code>chrome://extensions</code> を開き、右上の「デベロッパー モード」をオン<br />
+            2. 「パッケージ化されていない拡張機能を読み込む」から <code>Drop/extension</code> を選択
+          </div>
+          <div class="auth-btn-row" style="margin-top: 10px;">
+            <button class="btn-blue-pill" id="recheckExtBtn" type="button">追加したので今すぐ同期</button>
+          </div>
+        </div>
+
         <!-- ローカル Google Drive 同期サーバー状態 -->
         <div class="modal-box">
           <div class="modal-form-row">
@@ -374,7 +389,7 @@
   <!-- トースト通知 -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=11"></script>
-  <script src="auth-sync.js?v=11"></script>
+  <script src="app.js?v=12"></script>
+  <script src="auth-sync.js?v=12"></script>
 </body>
 </html>
