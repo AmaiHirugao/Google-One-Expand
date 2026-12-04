@@ -35,15 +35,22 @@ function extractGoogleAccountProfile() {
 }
 
 /**
- * Google One ページの本文から契約プランを検出する
+ * Google One ページの「現在のプラン」表記のみから契約プランを検出する
+ * （ページ内のアップセル広告「Google AI Ultra にアップグレード」等による誤認を防止）
  */
 function detectPlanFromOnePage(bodyText) {
-  if (/Google\s*AI\s*Ultra.*20x|30\s*TB/i.test(bodyText)) return 'ai-ultra-20x';
-  if (/Google\s*AI\s*Ultra|20\s*TB/i.test(bodyText)) return 'ai-ultra-5x';
-  if (/Google\s*AI\s*Pro|AI\s*プレミアム|Google\s*One\s*AI\s*Premium|2\s*TB|5\s*TB/i.test(bodyText)) {
-    return 'ai-pro';
+  const currentPlanMatch = bodyText.match(
+    /(?:現在のプラン|ご利用中のプラン|Current\s*plan|Your\s*plan)[\s:：\n]{0,30}([^\n]{1,60})/i
+  );
+  if (currentPlanMatch) {
+    const snippet = currentPlanMatch[1];
+    if (/Google\s*AI\s*Ultra.*20x|30\s*TB/i.test(snippet)) return 'ai-ultra-20x';
+    if (/Google\s*AI\s*Ultra|20\s*TB/i.test(snippet)) return 'ai-ultra-5x';
+    if (/Google\s*AI\s*Pro|AI\s*プレミアム|Google\s*One\s*AI\s*Premium|2\s*TB|5\s*TB/i.test(snippet)) {
+      return 'ai-pro';
+    }
+    if (/Google\s*AI\s*Plus|400\s*GB/i.test(snippet)) return 'ai-plus';
   }
-  if (/Google\s*AI\s*Plus|400\s*GB/i.test(bodyText)) return 'ai-plus';
   return null;
 }
 
@@ -150,16 +157,13 @@ function extractPortalBenefits() {
 
   // 4. Google One ページ (one.google.com/benefits, /storage)
   if (host.includes('one.google.com')) {
-    detectedPlan = detectPlanFromOnePage(bodyText);
-
     const storage = extractStorageUsage(bodyText);
     if (storage) {
-      if (!detectedPlan) {
-        if (storage.totalGb >= 28000) detectedPlan = 'ai-ultra-20x';
-        else if (storage.totalGb >= 18000) detectedPlan = 'ai-ultra-5x';
-        else if (storage.totalGb >= 1800) detectedPlan = 'ai-pro';
-        else if (storage.totalGb >= 350) detectedPlan = 'ai-plus';
-      }
+      if (storage.totalGb >= 28000) detectedPlan = 'ai-ultra-20x';
+      else if (storage.totalGb >= 18000) detectedPlan = 'ai-ultra-5x';
+      else if (storage.totalGb >= 1800) detectedPlan = 'ai-pro';
+      else if (storage.totalGb >= 350) detectedPlan = 'ai-plus';
+
       // Ultraプランは TB 単位表示、Pro/Plus は GB 単位表示に合わせる
       const isTbUnit = detectedPlan === 'ai-ultra-5x' || detectedPlan === 'ai-ultra-20x';
       const remainingValue = isTbUnit
@@ -170,6 +174,8 @@ function extractPortalBenefits() {
         status: 'claimed',
         remaining: remainingValue,
       });
+    } else {
+      detectedPlan = detectPlanFromOnePage(bodyText);
     }
 
     if (/YouTube\s*Premium/i.test(bodyText)) {
