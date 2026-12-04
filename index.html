@@ -311,21 +311,6 @@
           <button class="btn-outline-pill" id="signOutBtn" type="button">ログアウト</button>
         </div>
 
-        <!-- 拡張機能未導入時の案内（Page First トリガー） -->
-        <div class="modal-box ext-install-box" id="extInstallBox" hidden>
-          <h3>拡張機能を追加してプラン・残高を自動取得</h3>
-          <p class="text-muted-sm">
-            この Chrome には「Google One Expand」拡張機能がまだ追加されていません。拡張機能を追加すると、ログインと同時に契約プラン・残高・ステータスが自動で揃います。
-          </p>
-          <div class="ext-install-steps text-muted-sm">
-            1. <code>chrome://extensions</code> を開き、右上の「デベロッパー モード」をオン<br />
-            2. 「パッケージ化されていない拡張機能を読み込む」から <code>Drop/extension</code> を選択
-          </div>
-          <div class="auth-btn-row" style="margin-top: 10px;">
-            <button class="btn-blue-pill" id="recheckExtBtn" type="button">追加したので今すぐ同期</button>
-          </div>
-        </div>
-
         <!-- ① 本番 Google OAuth 2.0 (GIS) 認証（最小権限・ワンクリック） -->
         <div class="modal-box">
           <h3>① Google アカウントでワンクリックログイン（最小権限）</h3>
@@ -344,10 +329,36 @@
     </div>
   </div>
 
+  <!-- 拡張機能未導入時のポップアップモーダル -->
+  <div class="modal-backdrop" id="extInstallModal" hidden>
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="extInstallModalTitle">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div>
+            <p class="modal-subline">Chrome 拡張機能連携</p>
+            <h2 id="extInstallModalTitle">拡張機能を追加してプラン・残高を自動取得</h2>
+          </div>
+          <button class="modal-close" id="closeExtInstallModalBtn" aria-label="閉じる">✕</button>
+        </div>
+        <p class="text-muted-sm">
+          この Chrome には「Google One Expand」拡張機能がまだ追加されていません。拡張機能を追加すると、ログインと同時に契約プラン・残高・ステータスが自動で揃います。
+        </p>
+        <div class="ext-install-steps text-muted-sm">
+          1. <code>chrome://extensions</code> を開き、右上の「デベロッパー モード」をオン<br />
+          2. 「パッケージ化されていない拡張機能を読み込む」から <code>Drop/extension</code> を選択
+        </div>
+        <div class="modal-footer">
+          <button class="btn-outline-pill" id="dismissExtInstallBtn" type="button">あとで</button>
+          <button class="btn-blue-pill" id="recheckExtBtn" type="button">追加したので今すぐ同期</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- トースト通知 -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=12"></script>
-  <script src="auth-sync.js?v=12"></script>
+  <script src="app.js?v=13"></script>
+  <script src="auth-sync.js?v=13"></script>
 </body>
 </html>

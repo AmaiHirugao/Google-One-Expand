@@ -21,6 +21,7 @@
     driveStoreDir: '',
     extensionReady: false,
     extensionScanning: false,
+    hasSyncedData: false,
   };
 
   const dom = {
@@ -43,7 +44,9 @@
     demoAuthBtn: document.getElementById('demoAuthBtn'),
     simulateExtCollectBtn: document.getElementById('simulateExtCollectBtn'),
     collectionLogList: document.getElementById('collectionLogList'),
-    extInstallBox: document.getElementById('extInstallBox'),
+    extInstallModal: document.getElementById('extInstallModal'),
+    closeExtInstallModalBtn: document.getElementById('closeExtInstallModalBtn'),
+    dismissExtInstallBtn: document.getElementById('dismissExtInstallBtn'),
     recheckExtBtn: document.getElementById('recheckExtBtn'),
   };
 
@@ -60,6 +63,10 @@
       const parsed = JSON.parse(raw);
       authState.clientId = parsed.clientId || '';
       if (dom.oauthClientIdInput) dom.oauthClientIdInput.value = authState.clientId;
+      if (parsed.savedAccount && parsed.savedAccount.profile) {
+        authState.account = parsed.savedAccount;
+        authState.hasSyncedData = Boolean(parsed.hasSyncedData);
+      }
     } catch (e) {
       console.warn('認証設定の読み込みに失敗:', e);
     }
@@ -71,6 +78,8 @@
         AUTH_CONFIG_KEY,
         JSON.stringify({
           clientId: authState.clientId,
+          savedAccount: authState.account,
+          hasSyncedData: authState.hasSyncedData,
         })
       );
     } catch (e) {
@@ -80,6 +89,7 @@
 
   function applyAccountToDashboard(account) {
     authState.account = account;
+    saveAuthConfig();
     renderAuthUi();
 
     if (account && window.GoogleOneDashboard) {
@@ -233,15 +243,15 @@
           applyAccountToDashboard(account);
           // Page First トリガー：ログイン完了と同時に拡張機能の裏通信スキャンを強制発動
           if (authState.extensionReady) {
-            if (dom.extInstallBox) dom.extInstallBox.hidden = true;
+            closeExtInstallModal();
             window.postMessage(
               { type: 'GOE_REQUEST_EXTENSION_SYNC', email: account.profile.email, forceScan: true },
               '*'
             );
             notify(`ログイン完了: プランと残高を自動取得しています...`);
           } else {
-            if (dom.extInstallBox) dom.extInstallBox.hidden = false;
-            openAuthModal();
+            closeAuthModal();
+            openExtInstallModal();
             notify(`ログイン完了: 拡張機能を追加するとプラン・残高が自動取得されます`);
           }
         } catch (err) {
@@ -416,6 +426,12 @@
       if (!res.ok) return false;
       const data = await res.json();
       if (data.ok && data.account) {
+        if (authState.account?.profile?.picture && !data.account.profile?.picture) {
+          data.account.profile = {
+            ...(data.account.profile || {}),
+            picture: authState.account.profile.picture,
+          };
+        }
         applyAccountToDashboard(data.account);
         return true;
       }
@@ -445,9 +461,16 @@
     window.addEventListener('message', (event) => {
       if (event.source !== window || !event.data) return;
 
+      if (event.data.type === 'GOE_TRIGGER_AUTO_AUTH') {
+        if (authState.clientId && (!authState.account || !authState.account.profile?.picture)) {
+          startGoogleOAuth();
+        }
+        return;
+      }
+
       if (event.data.type === 'GOE_EXTENSION_READY') {
         authState.extensionReady = true;
-        if (dom.extInstallBox) dom.extInstallBox.hidden = true;
+        closeExtInstallModal();
         return;
       }
 
@@ -462,6 +485,7 @@
 
       if (event.data.type === 'GOE_EXTENSION_DATA' && event.data.payload) {
         authState.extensionReady = true;
+        authState.hasSyncedData = true;
         const { plan, profile, items, source } = event.data.payload;
 
         // 未ログイン状態でも、拡張機能がログイン済み Google アカウントを検出していれば自動認証反映
@@ -530,6 +554,14 @@
     dom.authModal.hidden = true;
   }
 
+  function openExtInstallModal() {
+    if (dom.extInstallModal) dom.extInstallModal.hidden = false;
+  }
+
+  function closeExtInstallModal() {
+    if (dom.extInstallModal) dom.extInstallModal.hidden = true;
+  }
+
   function bindAuthEvents() {
     dom.avatarBtn.addEventListener('click', openAuthModal);
     dom.closeAuthModalBtn.addEventListener('click', closeAuthModal);
@@ -541,16 +573,29 @@
     if (dom.simulateExtCollectBtn) {
       dom.simulateExtCollectBtn.addEventListener('click', simulateExtensionCollect);
     }
+    if (dom.closeExtInstallModalBtn) {
+      dom.closeExtInstallModalBtn.addEventListener('click', closeExtInstallModal);
+    }
+    if (dom.dismissExtInstallBtn) {
+      dom.dismissExtInstallBtn.addEventListener('click', closeExtInstallModal);
+    }
+    if (dom.extInstallModal) {
+      dom.extInstallModal.addEventListener('click', (e) => {
+        if (e.target === dom.extInstallModal) closeExtInstallModal();
+      });
+    }
     if (dom.recheckExtBtn) {
       dom.recheckExtBtn.addEventListener('click', () => {
         window.postMessage({ type: 'GOE_PING_EXTENSION' }, '*');
         setTimeout(() => {
           if (authState.extensionReady) {
-            if (dom.extInstallBox) dom.extInstallBox.hidden = true;
+            closeExtInstallModal();
             window.postMessage({ type: 'GOE_REQUEST_EXTENSION_SYNC', forceScan: true }, '*');
             notify('拡張機能を検出しました！プランと残高を自動取得しています...');
           } else {
-            notify('拡張機能がまだ見つかりません。chrome://extensions から追加後にページをリロードしてください');
+            sessionStorage.setItem('goe_auto_sync_after_reload', '1');
+            notify('拡張機能を読み込むためページを再読み込みします...');
+            location.reload();
           }
         }, 250);
       });
@@ -558,14 +603,20 @@
     dom.signOutBtn.addEventListener('click', () => {
       authState.account = null;
       authState.accessToken = null;
+      authState.hasSyncedData = false;
+      saveAuthConfig();
       renderAuthUi();
+      window.postMessage({ type: 'GOE_CLEAR_EXTENSION_CACHE' }, '*');
       if (window.GoogleOneDashboard) {
-        window.GoogleOneDashboard.refreshView();
+        window.GoogleOneDashboard.resetState();
       }
-      notify('ログアウトしました');
+      notify('ログアウトし、キャッシュをすべて消去しました');
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeAuthModal();
+      if (e.key === 'Escape') {
+        closeAuthModal();
+        closeExtInstallModal();
+      }
     });
   }
 
@@ -580,14 +631,44 @@
     isAuthenticated() {
       return Boolean(authState.account && authState.account.profile);
     },
+    hasSyncedData() {
+      return Boolean(authState.account && authState.account.profile && authState.hasSyncedData);
+    },
   };
 
-  loadAuthConfig();
   authState.account = null;
   authState.accessToken = null;
+  loadAuthConfig();
   bindAuthEvents();
   bindExtensionMessageBridge();
   window.postMessage({ type: 'GOE_PING_EXTENSION' }, '*');
   renderAuthUi();
   checkSyncServer();
+
+  if (sessionStorage.getItem('goe_auto_sync_after_reload') === '1') {
+    sessionStorage.removeItem('goe_auto_sync_after_reload');
+    setTimeout(() => {
+      if (authState.extensionReady) {
+        closeExtInstallModal();
+        window.postMessage({ type: 'GOE_REQUEST_EXTENSION_SYNC', forceScan: true }, '*');
+        notify('拡張機能を検出しました！プランと残高を自動取得しています...');
+      }
+    }, 350);
+  }
+
+  // 拡張の「ダッシュボードを開く」から起動された場合は自動で Google 認証を実行
+  if (new URLSearchParams(location.search).get('autoAuth') === '1') {
+    const cleanUrl = `${location.pathname}${location.hash || ''}`;
+    history.replaceState(null, '', cleanUrl);
+    if (authState.clientId) {
+      const waitGisAndAuth = (retries = 12) => {
+        if (window.google?.accounts?.oauth2) {
+          startGoogleOAuth();
+        } else if (retries > 0) {
+          setTimeout(() => waitGisAndAuth(retries - 1), 250);
+        }
+      };
+      waitGisAndAuth();
+    }
+  }
 })();
