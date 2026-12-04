@@ -26,7 +26,7 @@ function postCacheToDashboard(cache) {
 }
 
 // 1. ダッシュボード起動時に拡張機能が有効であることを即通知＆キャッシュがあれば即時反映
-window.postMessage({ type: 'GOE_EXTENSION_READY', version: '2.0.3' }, '*');
+window.postMessage({ type: 'GOE_EXTENSION_READY', version: '2.0.4' }, '*');
 chrome.storage.local.get(['collectedCache'], (res) => {
   if (res.collectedCache) {
     postCacheToDashboard(res.collectedCache);
@@ -48,7 +48,7 @@ window.addEventListener('message', (event) => {
   if (event.source !== window || !event.data) return;
 
   if (event.data.type === 'GOE_PING_EXTENSION') {
-    window.postMessage({ type: 'GOE_EXTENSION_READY', version: '2.0.3' }, '*');
+    window.postMessage({ type: 'GOE_EXTENSION_READY', version: '2.0.4' }, '*');
     chrome.storage.local.get(['collectedCache'], (res) => {
       if (res.collectedCache) {
         postCacheToDashboard(res.collectedCache);

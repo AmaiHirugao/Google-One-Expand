@@ -169,10 +169,19 @@ function extractPortalBenefits() {
       const remainingValue = isTbUnit
         ? Math.round((storage.remainingGb / 1024) * 10) / 10
         : Math.round(storage.remainingGb);
+      const totalValue = isTbUnit
+        ? Math.round((storage.totalGb / 1024) * 10) / 10
+        : Math.round(storage.totalGb);
+      const usedPct = storage.totalGb > 0 ? Math.round((storage.usedGb / storage.totalGb) * 100) : 0;
+      const usedLabel = isTbUnit
+        ? `使用中 ${(storage.usedGb / 1024).toFixed(1)} TB（${usedPct}%）`
+        : `使用中 ${Math.round(storage.usedGb).toLocaleString()} GB（${usedPct}%）`;
       items.push({
         benefitId: 'cloud-storage-2tb',
         status: 'claimed',
         remaining: remainingValue,
+        total: totalValue,
+        noteLeft: usedLabel,
       });
     } else {
       detectedPlan = detectPlanFromOnePage(bodyText);
