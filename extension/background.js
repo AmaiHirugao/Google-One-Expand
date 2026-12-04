@@ -1,13 +1,14 @@
 /**
- * Google One Expand — 画面ゼロ・高速裏通信 Service Worker (v2.2.0)
+ * Google One Expand — 画面ゼロ・SAPISIDHASH 高速裏通信 Service Worker (v2.3.0)
  *
- * タブもウィンドウも一切開かず、必要な 4 系統だけへ並列で軽量 API / 裏通信を行い、
- * 契約プラン・ストレージ・Colab CU・Google Flow・Developer Program の実測値のみを高速同期します。
- * （数値残高を持たない AI Studio や重複する one.google.com/benefits の裏巡回は廃止・スリム化済み）
+ * タブもウィンドウも一切開かず、chrome.cookies から SAPISIDHASH 認証ヘッダーを生成し、
+ * declarativeNetRequest で正規 Origin / Referer を付与して Google 内部 JSON API を直接照会します。
+ *
+ * ロールバック基準コミット (v2.2.0): 63ac64d540756af6a30426ebad2918a7659df92bfadb47468d61e74acb39bf6e
  */
 
 const DEFAULT_SERVER_URL = 'http://localhost:8787';
-const FETCH_TIMEOUT_MS = 6000;
+const FETCH_TIMEOUT_MS = 6500;
 
 const SCAN_TARGETS = [
   { id: 'one-storage', label: 'Google One（プラン・容量）' },
@@ -22,6 +23,140 @@ let activeScan = {
   completedAt: null,
   steps: {},
 };
+
+let originRulesReady = false;
+
+/**
+ * MV3 Service Worker からの fetch では Origin が chrome-extension:// になり
+ * Google 側の SAPISIDHASH 検証で弾かれるため、対象 API への Origin / Referer を正規値に揃える
+ */
+async function ensureOriginRewriteRules() {
+  if (originRulesReady || !chrome.declarativeNetRequest?.updateSessionRules) return;
+  const rules = [
+    {
+      id: 101,
+      priority: 1,
+      action: {
+        type: 'modifyHeaders',
+        requestHeaders: [
+          { header: 'Origin', operation: 'set', value: 'https://colab.research.google.com' },
+          { header: 'Referer', operation: 'set', value: 'https://colab.research.google.com/' },
+        ],
+      },
+      condition: {
+        urlFilter: '||colab.research.google.com/tun/',
+        resourceTypes: ['xmlhttprequest', 'other'],
+      },
+    },
+    {
+      id: 102,
+      priority: 1,
+      action: {
+        type: 'modifyHeaders',
+        requestHeaders: [
+          { header: 'Origin', operation: 'set', value: 'https://me.developers.google.com' },
+          { header: 'Referer', operation: 'set', value: 'https://me.developers.google.com/' },
+        ],
+      },
+      condition: {
+        urlFilter: '||developerprofiles-pa.clients6.google.com/',
+        resourceTypes: ['xmlhttprequest', 'other'],
+      },
+    },
+    {
+      id: 103,
+      priority: 1,
+      action: {
+        type: 'modifyHeaders',
+        requestHeaders: [
+          { header: 'Origin', operation: 'set', value: 'https://me.developers.google.com' },
+          { header: 'Referer', operation: 'set', value: 'https://me.developers.google.com/' },
+        ],
+      },
+      condition: {
+        urlFilter: '||developers-pa.clients6.google.com/',
+        resourceTypes: ['xmlhttprequest', 'other'],
+      },
+    },
+    {
+      id: 104,
+      priority: 1,
+      action: {
+        type: 'modifyHeaders',
+        requestHeaders: [
+          { header: 'Origin', operation: 'set', value: 'https://labs.google' },
+          { header: 'Referer', operation: 'set', value: 'https://labs.google/fx' },
+        ],
+      },
+      condition: {
+        urlFilter: '||labs.google/fx/api/',
+        resourceTypes: ['xmlhttprequest', 'other'],
+      },
+    },
+  ];
+
+  try {
+    await chrome.declarativeNetRequest.updateSessionRules({
+      removeRuleIds: rules.map((r) => r.id),
+      addRules: rules,
+    });
+    originRulesReady = true;
+  } catch (err) {
+    console.warn('[GOE] DNR rule setup failed:', err);
+  }
+}
+
+async function sha1Hex(text) {
+  const buf = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-1', buf);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function getCookieValue(url, name) {
+  if (!chrome.cookies?.get) return null;
+  try {
+    const c = await chrome.cookies.get({ url, name });
+    return c?.value || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Google 内部 API 用の SAPISIDHASH / SAPISID1PHASH / SAPISID3PHASH 認証ヘッダーを生成する
+ */
+async function buildGoogleAuthHeaders(origin, authUser = '0') {
+  const [sapisid, p1, p3] = await Promise.all([
+    getCookieValue('https://google.com', 'SAPISID'),
+    getCookieValue('https://google.com', '__Secure-1PAPISID'),
+    getCookieValue('https://google.com', '__Secure-3PAPISID'),
+  ]);
+
+  const ts = Math.floor(Date.now() / 1000);
+  const parts = [];
+  const mainSid = sapisid || p3 || p1;
+  if (mainSid) {
+    parts.push(`SAPISIDHASH ${ts}_${await sha1Hex(`${ts} ${mainSid} ${origin}`)}`);
+  }
+  if (p1) {
+    parts.push(`SAPISID1PHASH ${ts}_${await sha1Hex(`${ts} ${p1} ${origin}`)}`);
+  }
+  if (p3) {
+    parts.push(`SAPISID3PHASH ${ts}_${await sha1Hex(`${ts} ${p3} ${origin}`)}`);
+  }
+
+  const headers = {
+    'X-Origin': origin,
+    'X-Goog-AuthUser': String(authUser),
+    Accept: 'application/json, text/plain, */*',
+  };
+  if (parts.length > 0) {
+    headers.Authorization = parts.join(' ');
+  }
+  return { headers, hasAuth: parts.length > 0 };
+}
 
 async function broadcastState(type, payload) {
   chrome.runtime.sendMessage({ type, payload }).catch(() => {});
@@ -55,9 +190,6 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS)
   }
 }
 
-/**
- * Google 内部 JSON レスポンス先頭の XSSI ガード ")]}'\n" を安全に除去してパースする
- */
 function parseGoogleJson(rawText) {
   if (!rawText || typeof rawText !== 'string') return null;
   const cleaned = rawText.replace(/^\)\]\}'\s*\n?/, '').trim();
@@ -118,11 +250,8 @@ function extractProfileFromHtml(html) {
   };
 }
 
-/**
- * 入れ子 JSON から指定キー群のいずれかに一致する数値を安全に探す
- */
 function findNumericField(obj, candidateKeys, depth = 0) {
-  if (!obj || typeof obj !== 'object' || depth > 5) return null;
+  if (!obj || typeof obj !== 'object' || depth > 6) return null;
   for (const key of candidateKeys) {
     if (typeof obj[key] === 'number' && Number.isFinite(obj[key])) {
       return obj[key];
@@ -188,7 +317,7 @@ async function scanOneStorage(target) {
       });
     }
 
-    const summary = detectedPlan ? `プラン: ${detectedPlan}` : '確認完了';
+    const summary = detectedPlan ? `プラン: ${detectedPlan}` : `確認完了 (HTTP ${res.status})`;
     await setStep(target.id, target.label, 'done', summary);
     return {
       source: 'Chrome拡張 (裏通信: one-storage)',
@@ -204,58 +333,77 @@ async function scanOneStorage(target) {
 }
 
 /**
- * ② Google Colab 内部 JSON API (/tun/m/ccu-info) から残 CU を直接取得
+ * ② Google Colab 内部 JSON API (/tun/m/ccu-info) へ SAPISIDHASH + X-Colab-Tunnel で直接照会
  */
 async function scanColabCcu(target) {
-  await setStep(target.id, target.label, 'scanning', 'API 照会中...');
+  await setStep(target.id, target.label, 'scanning', 'SAPISIDHASH 照会中...');
   try {
-    const res = await fetchWithTimeout('https://colab.research.google.com/tun/m/ccu-info', {
-      credentials: 'include',
-      redirect: 'follow',
-      headers: {
-        'X-Colab-Tunnel': 'Google',
-        Accept: 'application/json, text/plain, */*',
-      },
-    });
-    if (res.status === 401 || res.status === 403 || (res.url && /accounts\.google\.com/i.test(res.url))) {
-      await setStep(target.id, target.label, 'needs_login', '未認証');
-      return null;
+    const { headers, hasAuth } = await buildGoogleAuthHeaders('https://colab.research.google.com', '0');
+    headers['X-Colab-Tunnel'] = 'Google';
+
+    const urls = [
+      'https://colab.research.google.com/tun/m/ccu-info?authuser=0',
+      'https://colab.research.google.com/tun/m/ccu-info',
+    ];
+
+    let lastStatus = 0;
+    let lastPreview = '';
+    for (const url of urls) {
+      const res = await fetchWithTimeout(url, {
+        credentials: 'include',
+        redirect: 'follow',
+        headers,
+      });
+      lastStatus = res.status;
+      if (res.url && /accounts\.google\.com/i.test(res.url)) {
+        await setStep(target.id, target.label, 'needs_login', 'Google 未ログイン');
+        return null;
+      }
+
+      const raw = await res.text();
+      lastPreview = raw.slice(0, 40).replace(/\s+/g, ' ');
+      if (!res.ok) continue;
+
+      const json = parseGoogleJson(raw);
+      const balance = json
+        ? findNumericField(json, ['currentBalance', 'balance', 'remainingComputeUnits', 'computeUnits'])
+        : null;
+
+      if (balance !== null) {
+        const remaining = Math.round(balance * 10) / 10;
+        const rate = findNumericField(json, ['consumptionRateHourly', 'hourlyRate']) || 0;
+        const activeCount = findNumericField(json, ['assignmentsCount', 'activeAssignments']) || 0;
+        const noteLeft =
+          rate > 0
+            ? `消費 ${rate.toFixed(2)} CU/時 • 稼働 ${activeCount}`
+            : `稼働ランタイム ${activeCount} 件`;
+
+        await setStep(target.id, target.label, 'done', `残 ${remaining.toLocaleString()} CU`);
+        return {
+          source: 'Chrome拡張 (SAPISIDHASH API: colab-ccu)',
+          profile: null,
+          plan: null,
+          items: [
+            {
+              benefitId: 'colab-gpu',
+              status: remaining < 30 ? 'expiring' : 'claimed',
+              remaining,
+              noteLeft,
+            },
+          ],
+          collectedAt: new Date().toISOString(),
+        };
+      }
     }
 
-    const raw = await res.text();
-    const json = parseGoogleJson(raw);
-    const balance = json
-      ? findNumericField(json, ['currentBalance', 'balance', 'remainingComputeUnits', 'computeUnits'])
-      : null;
-
-    if (balance === null) {
-      await setStep(target.id, target.label, 'done', '残高未応答');
-      return null;
-    }
-
-    const remaining = Math.round(balance * 10) / 10;
-    const rate = findNumericField(json, ['consumptionRateHourly', 'hourlyRate']) || 0;
-    const activeCount = findNumericField(json, ['assignmentsCount', 'activeAssignments']) || 0;
-    const noteLeft =
-      rate > 0
-        ? `消費 ${rate.toFixed(2)} CU/時 • 稼働 ${activeCount}`
-        : `稼働ランタイム ${activeCount} 件`;
-
-    await setStep(target.id, target.label, 'done', `残 ${remaining.toLocaleString()} CU`);
-    return {
-      source: 'Chrome拡張 (裏通信API: colab-ccu)',
-      profile: null,
-      plan: null,
-      items: [
-        {
-          benefitId: 'colab-gpu',
-          status: remaining < 30 ? 'expiring' : 'claimed',
-          remaining,
-          noteLeft,
-        },
-      ],
-      collectedAt: new Date().toISOString(),
-    };
+    const reason = !hasAuth
+      ? 'SAPISID Cookie なし'
+      : lastStatus === 401 || lastStatus === 403
+        ? `認証拒否 (HTTP ${lastStatus})`
+        : `未応答 (HTTP ${lastStatus})`;
+    console.info('[GOE] Colab ccu-info debug:', { lastStatus, hasAuth, lastPreview });
+    await setStep(target.id, target.label, lastStatus === 401 || lastStatus === 403 ? 'needs_login' : 'done', reason);
+    return null;
   } catch (err) {
     await setStep(target.id, target.label, 'error', err.name === 'AbortError' ? 'タイムアウト' : '取得エラー');
     return null;
@@ -274,7 +422,7 @@ async function scanFlowCredits(target) {
       headers: { Accept: 'application/json' },
     });
     if (!sessionRes.ok || (sessionRes.url && /accounts\.google\.com/i.test(sessionRes.url))) {
-      await setStep(target.id, target.label, 'needs_login', '未ログイン');
+      await setStep(target.id, target.label, 'needs_login', `Flow 未サインイン (${sessionRes.status})`);
       return null;
     }
 
@@ -282,6 +430,7 @@ async function scanFlowCredits(target) {
     const token = sessionData?.access_token || sessionData?.accessToken || null;
     let credits = null;
     let paygateTier = null;
+    let lastStatus = sessionRes.status;
 
     if (token) {
       try {
@@ -292,6 +441,7 @@ async function scanFlowCredits(target) {
             Accept: 'application/json',
           },
         });
+        lastStatus = creditRes.status;
         if (creditRes.ok) {
           const creditJson = parseGoogleJson(await creditRes.text());
           credits = findNumericField(creditJson, ['credits', 'remainingCredits', 'availableCredits', 'balance']);
@@ -302,7 +452,6 @@ async function scanFlowCredits(target) {
       }
     }
 
-    // tRPC フォールバック（Cookie 認証のみで返るケース向け）
     if (credits === null) {
       try {
         const trpcRes = await fetchWithTimeout(
@@ -312,17 +461,23 @@ async function scanFlowCredits(target) {
             headers: { Accept: 'application/json' },
           }
         );
+        lastStatus = trpcRes.status;
         if (trpcRes.ok) {
           const trpcJson = parseGoogleJson(await trpcRes.text());
           credits = findNumericField(trpcJson, ['remainingCredits', 'credits', 'availableCredits']);
         }
       } catch {
-        // 取得不可ならそのまま未確認扱い
+        // 取得不可
       }
     }
 
     if (credits === null) {
-      await setStep(target.id, target.label, token ? 'done' : 'needs_login', token ? '残高未応答' : 'Flow 未サインイン');
+      await setStep(
+        target.id,
+        target.label,
+        token ? 'done' : 'needs_login',
+        token ? `残高未応答 (${lastStatus})` : 'Flow 未サインイン'
+      );
       return null;
     }
 
@@ -356,40 +511,79 @@ async function scanFlowCredits(target) {
 }
 
 /**
- * ④ Google Developer Program 特典 (生 HTML 内の埋め込み JSON / AF_initDataCallback も解析)
+ * ④ Developer Program 特典: HTML から API Key を抽出し、SAPISIDHASH で内部 clients6 API を直接照会
  */
 async function scanDevBenefits(target) {
-  await setStep(target.id, target.label, 'scanning', '照会中...');
+  await setStep(target.id, target.label, 'scanning', 'SAPISIDHASH 照会中...');
   try {
-    const res = await fetchWithTimeout('https://me.developers.google.com/benefits', {
+    const pageRes = await fetchWithTimeout('https://me.developers.google.com/benefits', {
       credentials: 'include',
       redirect: 'follow',
     });
-    if (res.url && /accounts\.google\.com/i.test(res.url)) {
+    if (pageRes.url && /accounts\.google\.com/i.test(pageRes.url)) {
       await setStep(target.id, target.label, 'needs_login', 'Google 未ログイン');
       return null;
     }
 
-    const html = await res.text();
-    const text = stripHtmlToText(html);
+    const html = await pageRes.text();
     const profile = extractProfileFromHtml(html);
+    const apiKeyMatch = html.match(/AIza[0-9A-Za-z_-]{35}/);
+    const apiKey = apiKeyMatch ? apiKeyMatch[0] : null;
+    const { headers, hasAuth } = await buildGoogleAuthHeaders('https://me.developers.google.com', '0');
     const items = [];
     let detectedPlan = null;
+    let lastApiStatus = 0;
 
-    // 可視テキストと埋め込み JSON/script の両方から月次 Gen AI クレジットを探索
-    const combined = `${text}\n${html}`;
-    const creditMatches =
-      combined.match(/\$(\d+(?:\.\d+)?)\s*(?:monthly\s*Gen\s*AI|月額\s*Gen\s*AI|monthly\s*Google\s*Cloud)/gi) || [];
+    // 1) clients6 内部 API 候補を SAPISIDHASH + API Key で照会
+    if (apiKey && hasAuth) {
+      const endpoints = [
+        `https://developerprofiles-pa.clients6.google.com/v1/users/me/benefits?key=${encodeURIComponent(apiKey)}`,
+        `https://developerprofiles-pa.clients6.google.com/v1/benefits?key=${encodeURIComponent(apiKey)}`,
+        `https://developers-pa.clients6.google.com/v1/users/me/benefits?key=${encodeURIComponent(apiKey)}`,
+      ];
 
-    if (creditMatches.length > 0) {
-      const unitAmount = parseFloat(creditMatches[0].replace(/[^0-9.]/g, '')) || 10;
-      if (unitAmount >= 100) detectedPlan = 'ai-ultra-20x';
-      else if (unitAmount >= 40) detectedPlan = 'ai-ultra-5x';
-      else detectedPlan = 'ai-pro';
+      for (const ep of endpoints) {
+        try {
+          const apiRes = await fetchWithTimeout(ep, {
+            credentials: 'include',
+            headers,
+          });
+          lastApiStatus = apiRes.status;
+          if (!apiRes.ok) continue;
 
-      // 未請求（Apply / 適用可能）のシグナルがある場合のみ未請求額を計上
+          const rawJson = await apiRes.text();
+          const data = parseGoogleJson(rawJson);
+          if (!data) continue;
+
+          const serialized = JSON.stringify(data);
+          const creditMatches =
+            serialized.match(/\$(\d+(?:\.\d+)?)\s*(?:monthly\s*Gen\s*AI|monthly\s*Google\s*Cloud)/gi) || [];
+          if (creditMatches.length > 0) {
+            const unitAmount = parseFloat(creditMatches[0].replace(/[^0-9.]/g, '')) || 10;
+            if (unitAmount >= 100) detectedPlan = 'ai-ultra-20x';
+            else if (unitAmount >= 40) detectedPlan = 'ai-ultra-5x';
+            else detectedPlan = 'ai-pro';
+
+            const unclaimedCount = (serialized.match(/"(?:CLAIMABLE|UNCLAIMED|AVAILABLE|ELIGIBLE)"/gi) || []).length;
+            items.push({
+              benefitId: 'dev-genai-cloud-credit',
+              status: unclaimedCount > 0 ? 'partial' : 'claimed',
+              unclaimedUsd: unclaimedCount * unitAmount,
+            });
+            break;
+          }
+        } catch {
+          // 次の候補へ
+        }
+      }
+    }
+
+    // 2) HTML テキストフォールバック
+    if (items.length === 0) {
+      const text = stripHtmlToText(html);
       const claimableHits = text.match(/\$(\d+(?:\.\d+)?)\s*monthly\s*Gen\s*AI/gi) || [];
       if (claimableHits.length > 0) {
+        const unitAmount = parseFloat(claimableHits[0].replace(/[^0-9.]/g, '')) || 10;
         items.push({
           benefitId: 'dev-genai-cloud-credit',
           status: 'partial',
@@ -399,10 +593,17 @@ async function scanDevBenefits(target) {
     }
 
     const summary =
-      items.length > 0 ? `${items.length}件検出` : '確認完了';
+      items.length > 0
+        ? `${items.length}件検出`
+        : !apiKey
+          ? 'APIキー未埋込 (SPA)'
+          : lastApiStatus
+            ? `API未応答 (${lastApiStatus})`
+            : '確認完了';
+    console.info('[GOE] Dev benefits debug:', { hasApiKey: Boolean(apiKey), hasAuth, lastApiStatus });
     await setStep(target.id, target.label, 'done', summary);
     return {
-      source: 'Chrome拡張 (裏通信: dev-benefits)',
+      source: 'Chrome拡張 (SAPISIDHASH: dev-benefits)',
       profile,
       plan: detectedPlan,
       items,
@@ -463,7 +664,7 @@ async function mergeAndPersistResults(payloads) {
 
   if (bestPlan) cache.plan = bestPlan;
   cache.updatedAt = new Date().toISOString();
-  cache.source = 'Chrome拡張 (高速裏通信API)';
+  cache.source = 'Chrome拡張 (SAPISIDHASH 裏通信)';
 
   await chrome.storage.local.set({ collectedCache: cache });
 
@@ -506,6 +707,8 @@ async function runFullAutoScan() {
     return { ok: true, alreadyRunning: true, scan: activeScan };
   }
 
+  await ensureOriginRewriteRules();
+
   activeScan = {
     running: true,
     startedAt: new Date().toISOString(),
@@ -535,6 +738,10 @@ async function runFullAutoScan() {
     return { ok: false, error: err.message, scan: activeScan };
   }
 }
+
+chrome.runtime.onInstalled.addListener(() => {
+  ensureOriginRewriteRules();
+});
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'START_FULL_AUTO_SCAN') {
