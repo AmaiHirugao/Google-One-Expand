@@ -104,16 +104,12 @@ function extractStorageUsage(text) {
 }
 
 function extractProfileFromHtml(html) {
-  const normalized = html.replace(/\\\//g, '/').replace(/\\u002f/gi, '/');
-  const emailMatch = normalized.match(/([a-zA-Z0-9._%+-]+@gmail\.com)/i);
+  const emailMatch = html.match(/([a-zA-Z0-9._%+-]+@gmail\.com)/i);
   if (!emailMatch) return null;
-  const picMatch = normalized.match(
-    /https:\/\/lh3\.googleusercontent\.com\/(?:a\/|ogw\/)[A-Za-z0-9_=-]+/
-  );
   return {
     email: emailMatch[1],
     name: emailMatch[1].split('@')[0],
-    picture: picMatch ? `${picMatch[0]}=s96-c` : null,
+    picture: null,
   };
 }
 
