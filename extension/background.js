@@ -1,9 +1,9 @@
 /**
- * Google One Expand — バックグラウンド全自動収集 Service Worker
+ * Google One Expand — バックグラウンド全自動収集 Service Worker (v2.0.5)
  *
- * ユーザーが各サービスを手動で開く必要なく、現在のタブを切り替えないまま
- * 裏側（非アクティブタブ）で各ポータルを並列巡回して契約プラン・残高・受取状況を抽出し、
- * 抽出完了と同時に裏タブを自動で閉じてダッシュボードへ即時反映します。
+ * タブもウィンドウも一切開かず、拡張機能の Service Worker から
+ * ログイン済み Cookie 付き fetch (credentials: 'include') で各ポータルを裏側で取得し、
+ * 契約プラン・残高・プロフィールを抽出してダッシュボードへ即時反映します。
  */
 
 const DEFAULT_SERVER_URL = 'http://localhost:8787';
@@ -14,31 +14,26 @@ const SCAN_TARGETS = [
     id: 'one-benefits',
     label: 'Google One 特典',
     url: 'https://one.google.com/benefits',
-    waitMs: 3200,
   },
   {
     id: 'one-storage',
     label: 'Google One ストレージ',
     url: 'https://one.google.com/storage',
-    waitMs: 3000,
   },
   {
     id: 'dev-benefits',
     label: 'Developer Program',
     url: 'https://me.developers.google.com/benefits',
-    waitMs: 3500,
   },
   {
     id: 'colab',
     label: 'Google Colab',
     url: 'https://colab.research.google.com/',
-    waitMs: 3200,
   },
   {
     id: 'ai-studio',
     label: 'Google AI Studio',
     url: 'https://aistudio.google.com/',
-    waitMs: 3000,
   },
 ];
 
@@ -69,105 +64,176 @@ async function broadcastState(type, payload) {
   }
 }
 
-/**
- * タブの読み込み完了を待機する（最大タイムアウト付き）
- */
-function waitForTabComplete(tabId, timeoutMs = 12000) {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      chrome.tabs.onUpdated.removeListener(listener);
-      clearTimeout(timer);
-      resolve();
-    };
-    const listener = (updatedTabId, changeInfo) => {
-      if (updatedTabId === tabId && changeInfo.status === 'complete') {
-        finish();
-      }
-    };
-    chrome.tabs.onUpdated.addListener(listener);
-    const timer = setTimeout(finish, timeoutMs);
-
-    chrome.tabs.get(tabId, (tab) => {
-      if (chrome.runtime.lastError || !tab) {
-        finish();
-      } else if (tab.status === 'complete') {
-        finish();
-      }
-    });
-  });
+function stripHtmlToText(html) {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function toGigabytes(value, unit) {
+  const v = parseFloat(value);
+  if (Number.isNaN(v)) return null;
+  const u = (unit || '').toUpperCase();
+  if (u === 'TB') return v * 1024;
+  if (u === 'MB') return v / 1024;
+  return v;
 }
 
-/**
- * 対象タブへ抽出メッセージを送り、SPA描画待ちを含めて最大2回リトライする
- */
-async function requestExtractionFromTab(tabId, waitMs) {
-  await sleep(Math.min(waitMs, 2200));
-
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      const resp = await chrome.tabs.sendMessage(tabId, {
-        type: 'EXTRACT_ONLY',
-      });
-      if (resp?.ok && resp.payload) {
-        const hasSignal =
-          resp.payload.plan ||
-          (resp.payload.items && resp.payload.items.length > 0) ||
-          resp.payload.profile?.email;
-        if (hasSignal || attempt === 2) {
-          return resp.payload;
-        }
-      }
-    } catch {
-      // content script 未準備なら動的注入を試す
-      try {
-        await chrome.scripting.executeScript({
-          target: { tabId },
-          files: ['content.js'],
-        });
-      } catch {
-        // ログイン画面へリダイレクトされた場合など
-      }
+function extractStorageUsage(text) {
+  const jpMatch = text.match(/(\d+(?:\.\d+)?)\s*(TB|GB)\s*中\s*(\d+(?:\.\d+)?)\s*(TB|GB|MB)/i);
+  if (jpMatch) {
+    const totalGb = toGigabytes(jpMatch[1], jpMatch[2]);
+    const usedGb = toGigabytes(jpMatch[3], jpMatch[4]);
+    if (totalGb && usedGb !== null) {
+      return { totalGb, usedGb, remainingGb: Math.max(0, totalGb - usedGb) };
     }
-    await sleep(1400);
+  }
+  const enMatch = text.match(/(\d+(?:\.\d+)?)\s*(TB|GB|MB)\s*(?:of|\/)\s*(\d+(?:\.\d+)?)\s*(TB|GB)/i);
+  if (enMatch) {
+    const usedGb = toGigabytes(enMatch[1], enMatch[2]);
+    const totalGb = toGigabytes(enMatch[3], enMatch[4]);
+    if (totalGb && usedGb !== null) {
+      return { totalGb, usedGb, remainingGb: Math.max(0, totalGb - usedGb) };
+    }
   }
   return null;
 }
 
+function extractProfileFromHtml(html) {
+  const emailMatch = html.match(/([a-zA-Z0-9._%+-]+@gmail\.com)/i);
+  if (!emailMatch) return null;
+  return {
+    email: emailMatch[1],
+    name: emailMatch[1].split('@')[0],
+    picture: null,
+  };
+}
+
+function extractPayloadFromResponse(target, html) {
+  const text = stripHtmlToText(html);
+  const items = [];
+  let detectedPlan = null;
+  const profile = extractProfileFromHtml(html);
+
+  if (target.id === 'dev-benefits') {
+    const matches = text.match(/\$(\d+(?:\.\d+)?)\s*monthly\s*Gen\s*AI/gi) || [];
+    if (matches.length > 0) {
+      const unitAmount = parseFloat(matches[0].replace(/[^0-9.]/g, '')) || 10;
+      if (unitAmount >= 100) detectedPlan = 'ai-ultra-20x';
+      else if (unitAmount >= 40) detectedPlan = 'ai-ultra-5x';
+      else detectedPlan = 'ai-pro';
+      items.push({
+        benefitId: 'dev-genai-cloud-credit',
+        status: 'partial',
+        unclaimedUsd: matches.length * unitAmount,
+      });
+    }
+  }
+
+  if (target.id === 'colab') {
+    const cuMatch = text.match(
+      /(\d+(?:\.\d+)?)\s*(?:\/\s*(\d+))?\s*(?:compute\s*units|コンピューティング\s*ユニット|CU|CCU)/i
+    );
+    if (cuMatch) {
+      const remaining = parseFloat(cuMatch[1]);
+      items.push({
+        benefitId: 'colab-gpu',
+        status: remaining < 30 ? 'expiring' : 'claimed',
+        remaining,
+      });
+    }
+  }
+
+  if (target.id === 'ai-studio') {
+    const usdMatch = text.match(/\$(\d+(?:\.\d+)?)\s*(?:remaining|残り|credit)/i);
+    if (usdMatch) {
+      items.push({
+        benefitId: 'ai-studio-gemini-api',
+        status: 'expiring',
+        remaining: parseFloat(usdMatch[1]),
+      });
+    }
+  }
+
+  if (target.id === 'one-benefits' || target.id === 'one-storage') {
+    const storage = extractStorageUsage(text);
+    if (storage) {
+      if (storage.totalGb >= 28000) detectedPlan = 'ai-ultra-20x';
+      else if (storage.totalGb >= 18000) detectedPlan = 'ai-ultra-5x';
+      else if (storage.totalGb >= 1800) detectedPlan = 'ai-pro';
+      else if (storage.totalGb >= 350) detectedPlan = 'ai-plus';
+
+      const isTbUnit = detectedPlan === 'ai-ultra-5x' || detectedPlan === 'ai-ultra-20x';
+      const remainingValue = isTbUnit
+        ? Math.round((storage.remainingGb / 1024) * 10) / 10
+        : Math.round(storage.remainingGb);
+      const totalValue = isTbUnit
+        ? Math.round((storage.totalGb / 1024) * 10) / 10
+        : Math.round(storage.totalGb);
+      const usedPct = storage.totalGb > 0 ? Math.round((storage.usedGb / storage.totalGb) * 100) : 0;
+      const usedLabel = isTbUnit
+        ? `使用中 ${(storage.usedGb / 1024).toFixed(1)} TB（${usedPct}%）`
+        : `使用中 ${Math.round(storage.usedGb).toLocaleString()} GB（${usedPct}%）`;
+
+      items.push({
+        benefitId: 'cloud-storage-2tb',
+        status: 'claimed',
+        remaining: remainingValue,
+        total: totalValue,
+        noteLeft: usedLabel,
+      });
+    }
+
+    if (/YouTube\s*Premium/i.test(text)) {
+      const explicitlyUnclaimed = /YouTube\s*Premium[\s\S]{0,120}(?:未有効化|今すぐ有効化|利用を開始|Activate|Redeem)/i.test(
+        text
+      );
+      items.push({
+        benefitId: 'youtube-premium-lite',
+        status: explicitlyUnclaimed ? 'unclaimed' : 'claimed',
+      });
+    }
+    if (/Google\s*Health/i.test(text)) {
+      items.push({ benefitId: 'google-health-premium', status: 'claimed' });
+    }
+    if (/Google\s*Home/i.test(text)) {
+      items.push({ benefitId: 'google-home-premium', status: 'claimed' });
+    }
+  }
+
+  return {
+    source: `Chrome拡張 (裏通信: ${target.id})`,
+    url: target.url,
+    profile,
+    plan: detectedPlan,
+    items,
+    collectedAt: new Date().toISOString(),
+  };
+}
+
 /**
- * 1つのサービスを裏ウィンドウ内のタブで開いて抽出し、完了後に自動で閉じる
+ * 1つのサービスをタブ・ウィンドウを一切開かずに fetch (Cookie付き) で取得する
  */
-async function scanSingleTarget(target, workerWindowId) {
+async function scanSingleTarget(target) {
   activeScan.steps[target.id] = {
     id: target.id,
     label: target.label,
     status: 'scanning',
-    summary: '取得中...',
+    summary: '裏通信中...',
   };
   await broadcastState('SCAN_PROGRESS', activeScan);
 
-  let tabId = null;
   try {
-    const createOpts = {
-      url: target.url,
-      active: false,
-    };
-    if (workerWindowId) {
-      createOpts.windowId = workerWindowId;
-    }
-    const created = await chrome.tabs.create(createOpts);
-    tabId = created.id;
-    await waitForTabComplete(tabId, 12000);
+    const res = await fetch(target.url, {
+      credentials: 'include',
+      redirect: 'follow',
+    });
 
-    // ログイン画面へ飛ばされたか確認
-    const tabInfo = await chrome.tabs.get(tabId).catch(() => null);
-    if (tabInfo?.url && /accounts\.google\.com/i.test(tabInfo.url)) {
+    if (res.url && /accounts\.google\.com/i.test(res.url)) {
       activeScan.steps[target.id] = {
         id: target.id,
         label: target.label,
@@ -178,30 +244,21 @@ async function scanSingleTarget(target, workerWindowId) {
       return null;
     }
 
-    const payload = await requestExtractionFromTab(tabId, target.waitMs);
-    if (payload) {
-      const foundCount = payload.items?.length || 0;
-      const parts = [];
-      if (payload.plan) parts.push(`プラン: ${payload.plan}`);
-      if (foundCount > 0) parts.push(`${foundCount}件検出`);
-      activeScan.steps[target.id] = {
-        id: target.id,
-        label: target.label,
-        status: 'done',
-        summary: parts.length > 0 ? parts.join(' / ') : '確認完了',
-      };
-      await broadcastState('SCAN_PROGRESS', activeScan);
-      return payload;
-    }
+    const html = await res.text();
+    const payload = extractPayloadFromResponse(target, html);
+    const foundCount = payload.items?.length || 0;
+    const parts = [];
+    if (payload.plan) parts.push(`プラン: ${payload.plan}`);
+    if (foundCount > 0) parts.push(`${foundCount}件検出`);
 
     activeScan.steps[target.id] = {
       id: target.id,
       label: target.label,
       status: 'done',
-      summary: '該当項目なし',
+      summary: parts.length > 0 ? parts.join(' / ') : '確認完了',
     };
     await broadcastState('SCAN_PROGRESS', activeScan);
-    return null;
+    return payload;
   } catch (err) {
     activeScan.steps[target.id] = {
       id: target.id,
@@ -211,10 +268,6 @@ async function scanSingleTarget(target, workerWindowId) {
     };
     await broadcastState('SCAN_PROGRESS', activeScan);
     return null;
-  } finally {
-    if (tabId) {
-      chrome.tabs.remove(tabId).catch(() => {});
-    }
   }
 }
 
@@ -225,7 +278,6 @@ async function mergeAndPersistResults(payloads) {
   const stored = await chrome.storage.local.get(['collectedCache', 'serverUrl']);
   const cache = stored.collectedCache || { plan: null, profile: null, items: {} };
 
-  // プランの優先度判定（具体的な契約名が取れる one.google.com を最優先）
   const planPriority = ['ai-ultra-20x', 'ai-ultra-5x', 'ai-pro', 'ai-plus'];
   let bestPlan = null;
 
@@ -240,7 +292,7 @@ async function mergeAndPersistResults(payloads) {
     if (p.plan) {
       if (!bestPlan) {
         bestPlan = p.plan;
-      } else if (p.source?.includes('one.google.com')) {
+      } else if (p.source?.includes('one-')) {
         bestPlan = p.plan;
       } else if (planPriority.indexOf(p.plan) < planPriority.indexOf(bestPlan)) {
         bestPlan = p.plan;
@@ -257,7 +309,7 @@ async function mergeAndPersistResults(payloads) {
 
   if (bestPlan) cache.plan = bestPlan;
   cache.updatedAt = new Date().toISOString();
-  cache.source = 'Chrome拡張 (全自動ワンクリック巡回)';
+  cache.source = 'Chrome拡張 (完全裏通信)';
 
   await chrome.storage.local.set({ collectedCache: cache });
 
@@ -270,10 +322,8 @@ async function mergeAndPersistResults(payloads) {
     updatedAt: cache.updatedAt,
   };
 
-  // 開いているダッシュボードへ即座に反映
   await broadcastState('EXTENSION_DATA_UPDATED', mergedPayload);
 
-  // ローカルサーバーが生きていれば自動バックアップ（未起動でも無視）
   const serverUrl = (stored.serverUrl || DEFAULT_SERVER_URL).replace(/\/$/, '');
   try {
     await fetch(`${serverUrl}/api/extension/collect`, {
@@ -294,7 +344,7 @@ async function mergeAndPersistResults(payloads) {
 }
 
 /**
- * 全サービス並列バックグラウンドスキャンを実行する
+ * 全サービス並列バックグラウンドスキャンを実行する（ウィンドウ・タブを一切開かない）
  */
 async function runFullAutoScan() {
   if (activeScan.running) {
@@ -314,20 +364,8 @@ async function runFullAutoScan() {
   };
   await broadcastState('SCAN_PROGRESS', activeScan);
 
-  let workerWindowId = null;
   try {
-    // ユーザーのタブバーに見えないよう、最小化された作業ウィンドウを裏で作成
-    const win = await chrome.windows.create({
-      url: 'about:blank',
-      state: 'minimized',
-      focused: false,
-    }).catch(() => null);
-    workerWindowId = win?.id || null;
-
-    // 並列で裏ウィンドウ内を巡回（現在のウィンドウにはタブが一切増えない）
-    const results = await Promise.all(
-      SCAN_TARGETS.map((target) => scanSingleTarget(target, workerWindowId))
-    );
+    const results = await Promise.all(SCAN_TARGETS.map((target) => scanSingleTarget(target)));
     const merged = await mergeAndPersistResults(results);
 
     activeScan.running = false;
@@ -340,16 +378,9 @@ async function runFullAutoScan() {
     activeScan.completedAt = new Date().toISOString();
     await broadcastState('SCAN_PROGRESS', activeScan);
     return { ok: false, error: err.message, scan: activeScan };
-  } finally {
-    if (workerWindowId) {
-      chrome.windows.remove(workerWindowId).catch(() => {});
-    }
   }
 }
 
-/**
- * ダッシュボードタブを開く（すでに開いていればフォーカス）
- */
 async function openOrFocusDashboard() {
   const existing = await chrome.tabs.query({
     url: [
@@ -366,7 +397,6 @@ async function openOrFocusDashboard() {
     return existing[0];
   }
 
-  // ローカルサーバーが稼働中ならローカルを優先、そうでなければ GitHub Pages を開く
   let targetUrl = GITHUB_PAGES_URL;
   try {
     const ctrl = new AbortController();
