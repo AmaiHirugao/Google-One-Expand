@@ -108,23 +108,27 @@
             : 'ローカル検証認証';
       dom.authProfileMeta.textContent = `認証方式: ${modeLabel} / プラン: ${acc.plan || '未収集'}`;
 
-      const logs = Array.isArray(acc.collectionLog) ? acc.collectionLog : [];
-      if (logs.length === 0) {
-        dom.collectionLogList.innerHTML = '<li class="text-muted-sm">まだ収集履歴はありません。</li>';
-      } else {
-        dom.collectionLogList.innerHTML = logs
-          .slice()
-          .reverse()
-          .map((item) => {
-            const t = new Date(item.at).toLocaleTimeString('ja-JP');
-            return `<li><strong>[${item.source}]</strong> ${item.summary} <span class="text-muted-sm">(${t})</span></li>`;
-          })
-          .join('');
+      if (dom.collectionLogList) {
+        const logs = Array.isArray(acc.collectionLog) ? acc.collectionLog : [];
+        if (logs.length === 0) {
+          dom.collectionLogList.innerHTML = '<li class="text-muted-sm">まだ収集履歴はありません。</li>';
+        } else {
+          dom.collectionLogList.innerHTML = logs
+            .slice()
+            .reverse()
+            .map((item) => {
+              const t = new Date(item.at).toLocaleTimeString('ja-JP');
+              return `<li><strong>[${item.source}]</strong> ${item.summary} <span class="text-muted-sm">(${t})</span></li>`;
+            })
+            .join('');
+        }
       }
     } else {
       dom.avatarInner.textContent = 'AI';
       dom.authProfileCard.hidden = true;
-      dom.collectionLogList.innerHTML = '<li class="text-muted-sm">まだ収集履歴はありません。</li>';
+      if (dom.collectionLogList) {
+        dom.collectionLogList.innerHTML = '<li class="text-muted-sm">まだ収集履歴はありません。</li>';
+      }
     }
   }
 
@@ -135,15 +139,23 @@
       const data = await res.json();
       authState.serverOnline = Boolean(data.ok);
       authState.driveStoreDir = data.driveStoreDir || '';
-      dom.serverStatusBadge.textContent = 'オンライン（同期準備完了）';
-      dom.serverStatusBadge.className = 'server-badge online';
-      dom.serverStorePathText.textContent = `ローカル保存先: ${authState.driveStoreDir}`;
+      if (dom.serverStatusBadge) {
+        dom.serverStatusBadge.textContent = 'オンライン（同期準備完了）';
+        dom.serverStatusBadge.className = 'server-badge online';
+      }
+      if (dom.serverStorePathText) {
+        dom.serverStorePathText.textContent = `ローカル保存先: ${authState.driveStoreDir}`;
+      }
     } catch {
       authState.serverOnline = false;
-      dom.serverStatusBadge.textContent = 'オフライン（ブラウザ完結モード）';
-      dom.serverStatusBadge.className = 'server-badge offline';
-      dom.serverStorePathText.textContent =
-        'ローカルサーバー未起動（起動コマンド: node Drop/server/sync-server.mjs）';
+      if (dom.serverStatusBadge) {
+        dom.serverStatusBadge.textContent = 'オフライン（ブラウザ完結モード）';
+        dom.serverStatusBadge.className = 'server-badge offline';
+      }
+      if (dom.serverStorePathText) {
+        dom.serverStorePathText.textContent =
+          'ローカルサーバー未起動（起動コマンド: node Drop/server/sync-server.mjs）';
+      }
     }
   }
 
@@ -525,8 +537,10 @@
       if (e.target === dom.authModal) closeAuthModal();
     });
     dom.googleOAuthBtn.addEventListener('click', startGoogleOAuth);
-    dom.demoAuthBtn.addEventListener('click', runDemoAuth);
-    dom.simulateExtCollectBtn.addEventListener('click', simulateExtensionCollect);
+    if (dom.demoAuthBtn) dom.demoAuthBtn.addEventListener('click', runDemoAuth);
+    if (dom.simulateExtCollectBtn) {
+      dom.simulateExtCollectBtn.addEventListener('click', simulateExtensionCollect);
+    }
     if (dom.recheckExtBtn) {
       dom.recheckExtBtn.addEventListener('click', () => {
         window.postMessage({ type: 'GOE_PING_EXTENSION' }, '*');

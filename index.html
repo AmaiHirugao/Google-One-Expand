@@ -326,15 +326,6 @@
           </div>
         </div>
 
-        <!-- ローカル Google Drive 同期サーバー状態 -->
-        <div class="modal-box">
-          <div class="modal-form-row">
-            <h3>Google Drive 同期サーバー状態</h3>
-            <span class="server-badge" id="serverStatusBadge">確認中...</span>
-          </div>
-          <p class="text-muted-sm" id="serverStorePathText">保存先: Drop/server/drive-store/（Google Drive 同期フォルダ）</p>
-        </div>
-
         <!-- ① 本番 Google OAuth 2.0 (GIS) 認証（最小権限・ワンクリック） -->
         <div class="modal-box">
           <h3>① Google アカウントでワンクリックログイン（最小権限）</h3>
@@ -348,39 +339,6 @@
           <div class="auth-btn-row">
             <button class="btn-blue-pill" id="googleOAuthBtn" type="button">Google でワンクリックログイン</button>
           </div>
-        </div>
-
-        <!-- ② 動作確認用・ローカル検証認証 -->
-        <div class="modal-box">
-          <h3>② 即時動作確認（テスト認証 ＆ 拡張機能ワンクリック収集）</h3>
-          <p class="text-muted-sm">
-            テスト認証後、拡張機能ブリッジが Google One・Developer Program・Colab から契約プランと残高を収集する流れをワンクリックで確認できます。
-          </p>
-          <div class="modal-form-row">
-            <label for="demoEmailInput">検証メールアドレス</label>
-            <input type="email" id="demoEmailInput" class="text-input-sm" value="nankots0410@gmail.com" />
-          </div>
-          <div class="modal-form-row">
-            <label for="demoQuotaSelect">収集される契約プラン（検証用）</label>
-            <select id="demoQuotaSelect">
-              <option value="ai-plus">Google AI Plus</option>
-              <option value="ai-pro" selected>Google AI Pro</option>
-              <option value="ai-ultra-5x">Google AI Ultra (5x)</option>
-              <option value="ai-ultra-20x">Google AI Ultra (20x)</option>
-            </select>
-          </div>
-          <div class="auth-btn-row">
-            <button class="btn-outline-pill" id="demoAuthBtn" type="button">テスト認証でログイン</button>
-            <button class="btn-outline-pill" id="simulateExtCollectBtn" type="button">拡張機能から一括収集テスト</button>
-          </div>
-        </div>
-
-        <!-- 収集ログ -->
-        <div class="modal-box">
-          <h3>データ収集・同期ログ</h3>
-          <ul class="collection-log-list" id="collectionLogList">
-            <li class="text-muted-sm">まだ収集履歴はありません。</li>
-          </ul>
         </div>
       </div>
     </div>
