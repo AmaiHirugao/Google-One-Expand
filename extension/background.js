@@ -106,10 +106,11 @@ function extractStorageUsage(text) {
 function extractProfileFromHtml(html) {
   const emailMatch = html.match(/([a-zA-Z0-9._%+-]+@gmail\.com)/i);
   if (!emailMatch) return null;
+  const picMatch = html.match(/https:\/\/lh3\.googleusercontent\.com\/a\/[A-Za-z0-9_=-]+/);
   return {
     email: emailMatch[1],
     name: emailMatch[1].split('@')[0],
-    picture: null,
+    picture: picMatch ? `${picMatch[0]}=s96-c` : null,
   };
 }
 
