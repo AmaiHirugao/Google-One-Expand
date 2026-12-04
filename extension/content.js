@@ -1,10 +1,12 @@
 /**
- * Google One Expand — パッシブ実測抽出コンテンツスクリプト (v2.2.0)
+ * Google One Expand — 正規APIキャプチャ＋DOM二重抽出コンテンツスクリプト (v2.4.0)
  *
- * ユーザーが通常操作で対象ポータル（Google One / Colab / Google Flow / Developer Program）を
- * 開いた際にも、同一オリジン API または描画済み DOM から実測残高を自動回収してキャッシュへ反映します。
- * （不要な AI Studio はスリム化により対象から除外済み）
+ * network-hook.js (MAIN world) から届く本物の API JSON レスポンスと、
+ * 描画済み DOM の両方から実測残高・未請求特典を抽出し、background.js へ返します。
  */
+
+const capturedByNetwork = {};
+let lastSentSignature = '';
 
 function parseGoogleJson(rawText) {
   if (!rawText || typeof rawText !== 'string') return null;
@@ -18,9 +20,11 @@ function parseGoogleJson(rawText) {
 }
 
 function findNumericField(obj, candidateKeys, depth = 0) {
-  if (!obj || typeof obj !== 'object' || depth > 5) return null;
+  if (!obj || typeof obj !== 'object' || depth > 7) return null;
   for (const key of candidateKeys) {
-    if (typeof obj[key] === 'number' && Number.isFinite(obj[key])) return obj[key];
+    if (typeof obj[key] === 'number' && Number.isFinite(obj[key])) {
+      return obj[key];
+    }
     if (typeof obj[key] === 'string' && /^\d+(?:\.\d+)?$/.test(obj[key].trim())) {
       return parseFloat(obj[key].trim());
     }
@@ -34,6 +38,100 @@ function findNumericField(obj, candidateKeys, depth = 0) {
   return null;
 }
 
+/**
+ * network-hook.js がページ正規通信から読み取ったレスポンスを解析する
+ */
+function handleCapturedNetworkPayload(url, body) {
+  const host = location.hostname;
+  const json = parseGoogleJson(body);
+
+  // 1. Colab GPU 残 CU
+  if (host.includes('colab.research.google.com')) {
+    let balance = json
+      ? findNumericField(json, [
+          'currentBalance',
+          'computeUnitsBalance',
+          'remainingComputeUnits',
+          'ccuBalance',
+          'availableComputeUnits',
+        ])
+      : null;
+
+    if (balance === null) {
+      const m = body.match(/"(?:currentBalance|computeUnitsBalance|remainingComputeUnits|ccuBalance)"\s*:\s*(\d+(?:\.\d+)?)/i);
+      if (m) balance = parseFloat(m[1]);
+    }
+
+    if (balance !== null && balance >= 0 && balance <= 100000) {
+      const remaining = Math.round(balance * 10) / 10;
+      const rate = json ? findNumericField(json, ['consumptionRateHourly', 'hourlyRate']) || 0 : 0;
+      const activeCount = json ? findNumericField(json, ['assignmentsCount', 'activeAssignments']) || 0 : 0;
+      capturedByNetwork['colab-gpu'] = {
+        benefitId: 'colab-gpu',
+        status: remaining < 30 ? 'expiring' : 'claimed',
+        remaining,
+        noteLeft:
+          rate > 0
+            ? `消費 ${rate.toFixed(2)} CU/時 • 稼働 ${activeCount}`
+            : `稼働ランタイム ${activeCount} 件`,
+      };
+      notifyPassiveUpdateIfChanged();
+    }
+  }
+
+  // 2. Google Flow AI クレジット
+  if (host.includes('flow.google.com') || host.includes('labs.google')) {
+    let credits = json
+      ? findNumericField(json, [
+          'remainingCredits',
+          'creditsRemaining',
+          'availableCredits',
+          'creditBalance',
+          'credits',
+        ])
+      : null;
+
+    if (credits === null) {
+      const m = body.match(/"(?:remainingCredits|creditsRemaining|availableCredits|creditBalance|credits)"\s*:\s*(\d+(?:\.\d+)?)/i);
+      if (m) credits = parseFloat(m[1]);
+    }
+
+    if (credits !== null && credits >= 0 && credits <= 500000) {
+      capturedByNetwork['google-flow-credits'] = {
+        benefitId: 'google-flow-credits',
+        status: 'claimed',
+        remaining: Math.round(credits),
+        noteLeft: 'Google Flow 実測残高',
+      };
+      notifyPassiveUpdateIfChanged();
+    }
+  }
+
+  // 3. Developer Program 月次クレジット
+  if (host.includes('developers.google.com')) {
+    const creditMatches =
+      body.match(/\$(\d+(?:\.\d+)?)\s*(?:monthly\s*Gen\s*AI|monthly\s*Google\s*Cloud|月額)/gi) || [];
+    if (creditMatches.length > 0) {
+      const unitAmount = parseFloat(creditMatches[0].replace(/[^0-9.]/g, '')) || 10;
+      const claimableCount = (body.match(/"(?:CLAIMABLE|UNCLAIMED|AVAILABLE|ELIGIBLE)"/gi) || []).length;
+      const appliedCount = (body.match(/"(?:CLAIMED|APPLIED|REDEEMED|ACTIVE)"/gi) || []).length;
+      if (claimableCount > 0 || appliedCount > 0) {
+        capturedByNetwork['dev-genai-cloud-credit'] = {
+          benefitId: 'dev-genai-cloud-credit',
+          status: claimableCount > 0 ? 'partial' : 'claimed',
+          unclaimedUsd: claimableCount * unitAmount,
+        };
+        notifyPassiveUpdateIfChanged();
+      }
+    }
+  }
+}
+
+window.addEventListener('message', (event) => {
+  if (event.source !== window || !event.data || event.data.type !== 'GOE_NET_CAPTURE') return;
+  handleCapturedNetworkPayload(event.data.url, event.data.body);
+});
+
 function extractGoogleAccountProfile() {
   const candidates = document.querySelectorAll(
     'a[aria-label*="@"], button[aria-label*="@"], [aria-label*="Google アカウント"], [aria-label*="Google Account"]'
@@ -42,31 +140,13 @@ function extractGoogleAccountProfile() {
     const label = el.getAttribute('aria-label') || '';
     const emailMatch = label.match(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/);
     if (!emailMatch) continue;
-
     const email = emailMatch[1];
     let name = email.split('@')[0];
     const nameMatch = label.match(/(?:Google\s*(?:アカウント|Account)\s*[:：]\s*)([^\n(（]+)/i);
     if (nameMatch && nameMatch[1]) name = nameMatch[1].trim();
-
     const img = el.querySelector('img');
     const picture = img?.src && /^https?:\/\//i.test(img.src) ? img.src : null;
     return { name, email, picture };
-  }
-  return null;
-}
-
-function detectPlanFromOnePage(bodyText) {
-  const currentPlanMatch = bodyText.match(
-    /(?:現在のプラン|ご利用中のプラン|Current\s*plan|Your\s*plan)[\s:：\n]{0,30}([^\n]{1,60})/i
-  );
-  if (currentPlanMatch) {
-    const snippet = currentPlanMatch[1];
-    if (/Google\s*AI\s*Ultra.*20x|30\s*TB/i.test(snippet)) return 'ai-ultra-20x';
-    if (/Google\s*AI\s*Ultra|20\s*TB/i.test(snippet)) return 'ai-ultra-5x';
-    if (/Google\s*AI\s*Pro|AI\s*プレミアム|Google\s*One\s*AI\s*Premium|2\s*TB|5\s*TB/i.test(snippet)) {
-      return 'ai-pro';
-    }
-    if (/Google\s*AI\s*Plus|400\s*GB/i.test(snippet)) return 'ai-plus';
   }
   return null;
 }
@@ -100,117 +180,102 @@ function extractStorageUsage(bodyText) {
   return null;
 }
 
-async function extractPortalBenefitsAsync() {
+function extractFromDom() {
   const host = location.hostname;
   const bodyText = document.body ? document.body.innerText : '';
   const items = [];
   let detectedPlan = null;
-  const profile = extractGoogleAccountProfile();
 
-  // 1. Google Developer Program (me.developers.google.com/benefits)
+  // 1. Developer Program (me.developers.google.com/benefits)
   if (host.includes('developers.google.com')) {
-    const matches = bodyText.match(/\$(\d+(?:\.\d+)?)\s*(?:monthly\s*Gen\s*AI|月額\s*Gen\s*AI)/gi) || [];
-    const applyButtons = Array.from(document.querySelectorAll('button, a[role="button"]')).filter(
-      (btn) => /^\s*(apply|適用|claim|受け取る)\s*$/i.test((btn.textContent || '').trim()) && !btn.disabled
-    );
+    const matches =
+      bodyText.match(/\$(\d+(?:\.\d+)?)\s*(?:monthly\s*Gen\s*AI|monthly\s*Google\s*Cloud|月額|毎月)/gi) || [];
+    const applyButtons = Array.from(document.querySelectorAll('button, a[role="button"]')).filter((btn) => {
+      const txt = (btn.textContent || '').trim();
+      return /^(apply|適用|適用する|claim|受け取る|特典を適用|クレジットを適用)$/i.test(txt) && !btn.disabled;
+    });
+    const hasAppliedText = /(?:適用済み|受取済み|利用中|Applied|Claimed|Redeemed)/i.test(bodyText);
+
     if (matches.length > 0 || applyButtons.length > 0) {
       const unitAmount = matches[0] ? parseFloat(matches[0].replace(/[^0-9.]/g, '')) : 10;
       if (unitAmount >= 100) detectedPlan = 'ai-ultra-20x';
       else if (unitAmount >= 40) detectedPlan = 'ai-ultra-5x';
       else detectedPlan = 'ai-pro';
 
-      const unclaimedCount = applyButtons.length > 0 ? applyButtons.length : matches.length;
-      items.push({
-        benefitId: 'dev-genai-cloud-credit',
-        status: unclaimedCount > 0 ? 'partial' : 'claimed',
-        unclaimedUsd: unclaimedCount * unitAmount,
-      });
-    }
-  }
-
-  // 2. Google Colab (colab.research.google.com): 同一オリジン API を最優先し、DOM をフォールバック
-  if (host.includes('colab.research.google.com')) {
-    let colabItem = null;
-    try {
-      const res = await fetch('/tun/m/ccu-info', {
-        credentials: 'include',
-        headers: { 'X-Colab-Tunnel': 'Google', Accept: 'application/json' },
-      });
-      if (res.ok) {
-        const json = parseGoogleJson(await res.text());
-        const balance = json
-          ? findNumericField(json, ['currentBalance', 'balance', 'remainingComputeUnits'])
-          : null;
-        if (balance !== null) {
-          const remaining = Math.round(balance * 10) / 10;
-          const rate = findNumericField(json, ['consumptionRateHourly', 'hourlyRate']) || 0;
-          const activeCount = findNumericField(json, ['assignmentsCount', 'activeAssignments']) || 0;
-          colabItem = {
-            benefitId: 'colab-gpu',
-            status: remaining < 30 ? 'expiring' : 'claimed',
-            remaining,
-            noteLeft:
-              rate > 0
-                ? `消費 ${rate.toFixed(2)} CU/時 • 稼働 ${activeCount}`
-                : `稼働ランタイム ${activeCount} 件`,
-          };
-        }
+      if (applyButtons.length > 0) {
+        items.push({
+          benefitId: 'dev-genai-cloud-credit',
+          status: 'partial',
+          unclaimedUsd: applyButtons.length * unitAmount,
+        });
+      } else if (hasAppliedText) {
+        items.push({
+          benefitId: 'dev-genai-cloud-credit',
+          status: 'claimed',
+          unclaimedUsd: 0,
+        });
       }
-    } catch {
-      // DOM フォールバックへ
     }
 
-    if (!colabItem) {
-      const cuMatch = bodyText.match(
-        /(\d+(?:\.\d+)?)\s*(?:\/\s*(\d+))?\s*(?:compute\s*units|コンピューティング\s*ユニット|CU|CCU)/i
+    if (/Google\s*Skills|Cloud\s*Innovators/i.test(bodyText) && /35/.test(bodyText)) {
+      const skillsClaimed = /(?:Google\s*Skills|Cloud\s*Innovators)[\s\S]{0,120}(?:適用済み|参加済み|利用中|Active|Joined|Claimed)/i.test(
+        bodyText
       );
-      if (cuMatch) {
-        const remaining = parseFloat(cuMatch[1]);
-        colabItem = {
-          benefitId: 'colab-gpu',
-          status: remaining < 30 ? 'expiring' : 'claimed',
-          remaining,
-        };
-      }
+      items.push({
+        benefitId: 'google-cloud-bonus',
+        status: skillsClaimed ? 'claimed' : 'unclaimed',
+      });
     }
-    if (colabItem) items.push(colabItem);
   }
 
-  // 3. Google Flow (labs.google)
-  if (host.includes('labs.google')) {
-    let remaining = null;
-    try {
-      const sessionRes = await fetch('/fx/api/auth/session', { credentials: 'include' });
-      if (sessionRes.ok) {
-        const sessionData = parseGoogleJson(await sessionRes.text());
-        const token = sessionData?.access_token || sessionData?.accessToken;
-        if (token) {
-          const creditRes = await fetch('https://aisandbox-pa.googleapis.com/v1/credits', {
-            headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-          });
-          if (creditRes.ok) {
-            const creditJson = parseGoogleJson(await creditRes.text());
-            remaining = findNumericField(creditJson, ['credits', 'remainingCredits', 'availableCredits']);
+  // 2. Google Colab (colab.research.google.com)
+  if (host.includes('colab.research.google.com')) {
+    const patterns = [
+      /(?:利用可能|残り|残高|Available|Balance)[^\d\n]{0,20}(\d+(?:\.\d+)?)\s*(?:コンピューティング\s*ユニット|compute\s*units?|CU|CCU)?/i,
+      /(\d+(?:\.\d+)?)\s*(?:\/\s*\d+)?\s*(?:コンピューティング\s*ユニット|compute\s*units?|CU|CCU)\s*(?:利用可能|残り|available|remaining)/i,
+      /(\d+(?:\.\d+)?)\s*(?:コンピューティング\s*ユニット|compute\s*units?)/i,
+    ];
+    for (const re of patterns) {
+      const m = bodyText.match(re);
+      if (m) {
+        const val = parseFloat(m[1]);
+        if (!Number.isNaN(val) && val >= 0 && val <= 100000) {
+          // 料金表の定数（100, 500等）だけの誤爆を避け、「利用可能/残り/残高/available/balance」とセットのものを優先
+          if (re === patterns[2] && !/(?:利用可能|残り|残高|available|balance|remaining)/i.test(bodyText)) {
+            continue;
           }
+          items.push({
+            benefitId: 'colab-gpu',
+            status: val < 30 ? 'expiring' : 'claimed',
+            remaining: Math.round(val * 10) / 10,
+            noteLeft: 'Colab 画面実測',
+          });
+          break;
         }
       }
-    } catch {
-      // DOM フォールバックへ
     }
+  }
 
-    if (remaining === null) {
-      const flowMatch = bodyText.match(/(\d[\d,]*)\s*(?:credits?|クレジット)/i);
-      if (flowMatch) {
-        remaining = parseInt(flowMatch[1].replace(/,/g, ''), 10);
+  // 3. Google Flow (flow.google.com / labs.google)
+  if (host.includes('flow.google.com') || host.includes('labs.google')) {
+    const flowPatterns = [
+      /(?:AI\s*クレジット|クレジット残高|残りクレジット|Credits?\s*(?:left|remaining|balance)?)[^\d\n]{0,16}(\d[\d,]*)/i,
+      /(\d[\d,]*)\s*(?:AI\s*)?(?:credits?|クレジット)\s*(?:残り|left|remaining|利用可能)?/i,
+    ];
+    for (const re of flowPatterns) {
+      const m = bodyText.match(re);
+      if (m) {
+        const val = parseInt(m[1].replace(/,/g, ''), 10);
+        if (!Number.isNaN(val) && val >= 0 && val <= 500000) {
+          items.push({
+            benefitId: 'google-flow-credits',
+            status: 'claimed',
+            remaining: val,
+            noteLeft: 'Google Flow 実測残高',
+          });
+          break;
+        }
       }
-    }
-    if (remaining !== null && !Number.isNaN(remaining)) {
-      items.push({
-        benefitId: 'google-flow-credits',
-        status: 'claimed',
-        remaining: Math.round(remaining),
-        noteLeft: 'Google Flow 実測残高',
-      });
     }
   }
 
@@ -241,44 +306,53 @@ async function extractPortalBenefitsAsync() {
         total: totalValue,
         noteLeft: usedLabel,
       });
-    } else {
-      detectedPlan = detectPlanFromOnePage(bodyText);
-    }
-
-    if (/YouTube\s*Premium/i.test(bodyText)) {
-      const explicitlyUnclaimed =
-        /YouTube\s*Premium[\s\S]{0,120}(?:未有効化|今すぐ有効化|利用を開始|Activate|Redeem)/i.test(
-          bodyText
-        );
-      items.push({
-        benefitId: 'youtube-premium-lite',
-        status: explicitlyUnclaimed ? 'unclaimed' : 'claimed',
-      });
     }
   }
 
+  return { items, detectedPlan };
+}
+
+function buildMergedPayload() {
+  const domResult = extractFromDom();
+  const mergedMap = {};
+  for (const item of domResult.items) {
+    mergedMap[item.benefitId] = item;
+  }
+  // ネットワークキャプチャ由来の生 JSON を優先マージ
+  for (const [id, item] of Object.entries(capturedByNetwork)) {
+    mergedMap[id] = { ...(mergedMap[id] || {}), ...item };
+  }
   return {
-    source: `Chrome拡張 (ページ自動回収: ${host})`,
+    source: `Chrome拡張 (裏タブ実測: ${location.hostname})`,
     url: location.href,
-    profile,
-    plan: detectedPlan,
-    items,
+    profile: extractGoogleAccountProfile(),
+    plan: domResult.detectedPlan,
+    items: Object.values(mergedMap),
     collectedAt: new Date().toISOString(),
   };
 }
 
-function runPassiveSync() {
-  extractPortalBenefitsAsync()
-    .then((payload) => {
-      if (payload.items.length > 0 || payload.plan || payload.profile?.email) {
-        chrome.runtime.sendMessage({ type: 'CONTENT_PASSIVE_UPDATE', payload }).catch(() => {});
-      }
-    })
-    .catch(() => {});
+function notifyPassiveUpdateIfChanged() {
+  const payload = buildMergedPayload();
+  if (payload.items.length === 0 && !payload.plan) return;
+  const sig = JSON.stringify({ plan: payload.plan, items: payload.items });
+  if (sig === lastSentSignature) return;
+  lastSentSignature = sig;
+  chrome.runtime.sendMessage({ type: 'CONTENT_PASSIVE_UPDATE', payload }).catch(() => {});
 }
 
-// SPA 描画完了を考慮して 2.5 秒後（＋Developer Program は 6 秒後にも再チェック）にパッシブ回収
-setTimeout(runPassiveSync, 2500);
-if (location.hostname.includes('developers.google.com')) {
-  setTimeout(runPassiveSync, 6000);
-}
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg?.type === 'EXTRACT_NOW') {
+    try {
+      const payload = buildMergedPayload();
+      sendResponse({ ok: true, payload });
+    } catch (err) {
+      sendResponse({ ok: false, error: err.message });
+    }
+    return true;
+  }
+});
+
+// 通常の閲覧時にもパッシブ回収
+setTimeout(notifyPassiveUpdateIfChanged, 2500);
+setTimeout(notifyPassiveUpdateIfChanged, 6000);
