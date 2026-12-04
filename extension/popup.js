@@ -5,7 +5,6 @@
  * バックグラウンド自動巡回を開始して進捗をリアルタイム表示します。
  */
 
-const autoSyncBtn = document.getElementById('autoSyncBtn');
 const openDashboardBtn = document.getElementById('openDashboardBtn');
 const stepList = document.getElementById('stepList');
 const summaryBox = document.getElementById('summaryBox');
@@ -46,11 +45,6 @@ function renderSteps(scan) {
       `;
     })
     .join('');
-
-  autoSyncBtn.disabled = Boolean(scan?.running);
-  autoSyncBtn.textContent = scan?.running
-    ? '全サービスを裏側で自動収集中...'
-    : 'ワンクリックで全特典を自動同期';
 }
 
 function renderCacheSummary(cache) {
@@ -63,14 +57,11 @@ function renderCacheSummary(cache) {
 }
 
 function triggerFullAutoSync() {
-  summaryBox.textContent = '現在のタブを切り替えず、裏側で全サービスを確認しています...';
-  autoSyncBtn.disabled = true;
-  autoSyncBtn.textContent = '全サービスを裏側で自動収集中...';
+  summaryBox.textContent = '裏側で全サービスを確認しています...';
 
   chrome.runtime.sendMessage({ type: 'START_FULL_AUTO_SCAN' }, (resp) => {
     if (chrome.runtime.lastError) {
       summaryBox.textContent = `エラー: ${chrome.runtime.lastError.message}`;
-      autoSyncBtn.disabled = false;
       return;
     }
     if (resp?.scan) renderSteps(resp.scan);
@@ -88,9 +79,8 @@ function triggerFullAutoSync() {
   });
 }
 
-autoSyncBtn.addEventListener('click', triggerFullAutoSync);
-
 openDashboardBtn.addEventListener('click', () => {
+  triggerFullAutoSync();
   chrome.runtime.sendMessage({ type: 'OPEN_DASHBOARD' });
 });
 
