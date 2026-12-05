@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "Google One Expand",
+  "version": "2.5.0",
+  "description": "画面を一切開かず Google One の契約プラン・実ストレージ容量と Colab 公式 CLI の残 CU を高速同期します。",
+  "permissions": ["storage", "tabs"],
+  "host_permissions": [
+    "https://one.google.com/*",
+    "http://localhost:8787/*",
+    "http://127.0.0.1:8787/*",
+    "https://amaihirugao.github.io/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Google One Expand"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://one.google.com/*",
+        "https://me.developers.google.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://localhost:8787/*",
+        "http://127.0.0.1:8787/*",
+        "https://amaihirugao.github.io/Google-One-Expand/*"
+      ],
+      "js": ["dashboard-bridge.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

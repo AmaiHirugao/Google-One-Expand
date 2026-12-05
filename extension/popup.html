@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      width: 300px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Noto Sans JP', sans-serif;
+      padding: 16px;
+      margin: 0;
+      color: #202124;
+      background: #ffffff;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    h1 {
+      font-size: 14.5px;
+      margin: 0;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #e8f0fe;
+      color: #1967d2;
+    }
+    .lead {
+      font-size: 11.5px;
+      color: #5f6368;
+      margin: 0 0 12px;
+      line-height: 1.5;
+    }
+    .steps {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      border: 1px solid #e8eaed;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .step-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      font-size: 11.5px;
+      border-bottom: 1px solid #f1f3f4;
+    }
+    .step-item:last-child { border-bottom: none; }
+    .step-name { font-weight: 500; color: #202124; }
+    .step-state { font-size: 11px; color: #5f6368; }
+    .step-state.scanning { color: #1a73e8; font-weight: 600; }
+    .step-state.done { color: #137333; font-weight: 600; }
+    .step-state.needs_login { color: #b06000; }
+    .step-state.error { color: #c5221f; }
+    .summary-box {
+      margin-top: 10px;
+      padding: 9px 10px;
+      border-radius: 10px;
+      background: #f8f9fa;
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #3c4043;
+    }
+    .summary-box strong { color: #202124; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>Google One Expand</h1>
+    <span class="badge">v2.5.0</span>
+  </div>
+  <p class="lead">
+    画面を一切開かず、Google One の契約プラン・実容量と Colab 公式 CLI の残 CU を高速同期します。
+  </p>
+
+  <ul id="stepList" class="steps"></ul>
+  <div id="summaryBox" class="summary-box">待機中 — ダッシュボードでのログインをトリガーに自動同期します。</div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 {
-  "schemaVersion": "2.1.0",
-  "lastUpdated": "2026-12-03T02:16:00+09:00",
+  "schemaVersion": "3.0.0",
+  "lastUpdated": "2026-12-05T07:18:00+09:00",
   "plans": [
     {
       "id": "ai-plus",
@@ -18,571 +18,579 @@
       "id": "ai-ultra-5x",
       "name": "Google AI Ultra (5x)",
       "priceJpy": 14500,
-      "badge": "AI Ultra 5x"
+      "badge": "AI Ultra (5x)"
     },
     {
       "id": "ai-ultra-20x",
       "name": "Google AI Ultra (20x)",
-      "priceJpy": 36400,
-      "badge": "AI Ultra 20x"
+      "priceJpy": 32000,
+      "badge": "AI Ultra (20x)"
     }
   ],
   "benefits": [
     {
       "id": "dev-genai-cloud-credit",
       "title": "生成 AI & Google Cloud クレジット（$10/月）",
-      "subline": "一部未請求・me.developers.google.com",
+      "neutralTitle": "生成 AI & Google Cloud 月次クレジット（$10〜$100/月）",
+      "subline": "Google Developer Program • me.developers.google.com",
       "category": "developer",
+      "grantType": "claimable",
+      "resetCycle": "monthly",
       "isHidden": true,
       "isNew": false,
       "plans": ["ai-pro", "ai-ultra-5x", "ai-ultra-20x"],
       "provider": "Developer Program",
       "bannerType": "dev-cloud",
-      "bannerTitle": "$10 Monthly",
-      "bannerSub": "Gen AI & Cloud",
+      "bannerTitle": "$10 / 月",
+      "neutralBannerTitle": "$10 – $100 / 月",
+      "bannerSub": "Gen AI & Cloud Credit",
       "claimUrl": "https://me.developers.google.com/benefits",
       "docsUrl": "https://developers.google.com/profile/help/benefits?hl=ja",
-      "defaultStatus": "partial",
-      "unclaimedUsd": 30.0,
-      "ctaLabel": "未請求分を適用",
-      "ctaPrimary": true,
-      "description": "Gemini API、Google AI Studio、Vertex AI、Agent Platform、Firebase等のGoogle Cloud製品に毎月$10分を充当できます。",
-      "howToClaim": "me.developers.google.com/benefits を開き、請求先アカウント（Billing account）を選択して Apply をクリックすると未請求の月次クレジットをまとめて適用できます。",
-      "resource": {
-        "label": "適用済残高（未請求 +$30）",
+      "description": "Google Developer Program を通じて毎月提供される Google Cloud & 生成 AI クレジットです（Pro: $10/月、Ultra 5x: $40/月、Ultra 20x: $100/月）。",
+      "howToClaim": "me.developers.google.com/benefits を開き、対象の請求先アカウント（Billing account）を選択してクレジットを適用します。",
+      "spec": {
+        "label": "月次付与枠",
         "unit": "USD",
         "currency": "$",
         "total": 10.0,
-        "remaining": 10.0,
-        "barColor": "blue",
-        "noteLeft": "未請求 3ヶ月分あり",
-        "noteRight": "2027/02/11〜",
-        "noteRightUrgent": false
+        "displayTotal": "$10 / 月",
+        "neutralDisplay": "Pro $10 / Ultra $40〜$100（月次）",
+        "cycleNote": "毎月付与・要適用"
       },
-      "expiryDays": null,
       "recommendOrder": 1,
       "planOverrides": {
         "ai-ultra-5x": {
           "title": "生成 AI & Google Cloud クレジット（$40/月）",
-          "bannerTitle": "$40 Monthly",
+          "bannerTitle": "$40 / 月",
           "bannerSub": "Ultra 5x • Gen AI & Cloud",
-          "unclaimedUsd": 120.0,
-          "description": "Google AI Ultra (5x) 特典として、Gemini API・AI Studio・Vertex AI・Firebase等のGoogle Cloud製品に毎月$40分を充当できます。",
-          "resource": {
-            "label": "適用済残高（未請求 +$120）",
+          "description": "Google AI Ultra (5x) 特典として、Google Developer Program を通じて毎月 $40 の Google Cloud クレジットが提供されます。",
+          "spec": {
             "total": 40.0,
-            "remaining": 40.0,
-            "noteLeft": "未請求 3ヶ月分あり（$40×3）"
+            "displayTotal": "$40 / 月"
           }
         },
         "ai-ultra-20x": {
           "title": "生成 AI & Google Cloud クレジット（$100/月）",
-          "bannerTitle": "$100 Monthly",
+          "bannerTitle": "$100 / 月",
           "bannerSub": "Ultra 20x • Gen AI & Cloud",
-          "unclaimedUsd": 300.0,
-          "description": "Google AI Ultra (20x) 最上位特典として、Gemini API・AI Studio・Vertex AI・Firebase等のGoogle Cloud製品に毎月$100分を充当できます。",
-          "resource": {
-            "label": "適用済残高（未請求 +$300）",
+          "description": "Google AI Ultra (20x) 特典として、Google Developer Program を通じて毎月 $100 の Google Cloud クレジットが提供されます。",
+          "spec": {
             "total": 100.0,
-            "remaining": 100.0,
-            "noteLeft": "未請求 3ヶ月分あり（$100×3）"
+            "displayTotal": "$100 / 月"
           }
         }
       }
     },
     {
       "id": "colab-gpu",
-      "title": "Google Colab GPU 利用枠（200 CU/月）",
-      "subline": "自動付与・colab.research.google.com",
+      "title": "Google Colab コンピューティング ユニット（200 CU/月）",
+      "neutralTitle": "Google Colab コンピューティング ユニット（200〜2,000 CU/月）",
+      "subline": "Google Colab • colab.research.google.com",
       "category": "credit",
+      "grantType": "metered",
+      "resetCycle": "monthly",
       "isHidden": true,
       "isNew": false,
       "plans": ["ai-pro", "ai-ultra-5x", "ai-ultra-20x"],
       "provider": "Google Colab",
       "bannerType": "colab",
-      "bannerTitle": "Colab Pro",
-      "bannerSub": "200 CU / 月・A100",
+      "bannerTitle": "200 CU / 月",
+      "neutralBannerTitle": "200 – 2,000 CU / 月",
+      "bannerSub": "Google Colab Accelerators",
       "claimUrl": "https://colab.research.google.com/",
-      "docsUrl": "https://one.google.com/about/google-ai-plans/",
-      "defaultStatus": "expiring",
-      "unclaimedUsd": 0,
-      "ctaLabel": "詳細",
-      "ctaPrimary": false,
-      "description": "Google AI Pro特典として毎月200コンピューティングユニットを付与。A100 / L4 / T4 GPUやcolab-cliで利用可能です。",
-      "howToClaim": "Google Colab（または google-colab-cli）に契約アカウントでログインすると毎月のコンピューティングユニットが自動付与されます。",
-      "resource": {
-        "label": "今月の残り GPU 枠",
+      "docsUrl": "https://one.google.com/about/google-ai-plans/?hl=ja",
+      "description": "Google Colab で高性能アクセラレータ（GPU）と長時間ランタイムを利用できる月次コンピューティング ユニット枠です（Pro: 200 CU/月、Ultra: 2,000 CU/月）。",
+      "howToClaim": "契約中の Google アカウントで Google Colab にログインすると月次ユニット枠を利用できます。",
+      "spec": {
+        "label": "月次付与枠",
         "unit": "CU",
         "currency": null,
         "total": 200,
-        "remaining": 142,
-        "barColor": "red",
-        "noteLeft": "A100 約11時間 / T4 約120時間",
-        "noteRight": "あと15日",
-        "noteRightUrgent": true
+        "displayTotal": "200 CU / 月",
+        "neutralDisplay": "Pro 200 CU / Ultra 2,000 CU（月次）",
+        "cycleNote": "月次付与ユニット"
       },
-      "expiryDays": 15,
       "recommendOrder": 2,
       "planOverrides": {
         "ai-ultra-5x": {
-          "title": "Google Colab GPU 利用枠（1,000 CU/月）",
-          "bannerTitle": "Colab Pro+",
-          "bannerSub": "1,000 CU / 月・A100 / H100",
-          "description": "Google AI Ultra (5x) 特典として毎月1,000 CUを付与。プレミアムGPU優先アクセスとバックグラウンド実行に対応します。",
-          "resource": {
-            "total": 1000,
-            "remaining": 780,
-            "noteLeft": "A100 約60時間 / バックグラウンド実行可"
-          }
-        },
-        "ai-ultra-20x": {
-          "title": "Google Colab GPU 利用枠（2,000 CU/月）",
-          "bannerTitle": "Colab Ultra",
-          "bannerSub": "2,000 CU / 月・最長実行",
-          "description": "Google AI Ultra (20x) 特典として毎月2,000 CUの大規模枠を付与。最上位アクセラレータ優先と最長実行時間を利用可能です。",
-          "resource": {
+          "title": "Google Colab コンピューティング ユニット（2,000 CU/月）",
+          "bannerTitle": "2,000 CU / 月",
+          "bannerSub": "Ultra 5x • Google Colab",
+          "description": "Google AI Ultra 特典として毎月 2,000 コンピューティング ユニットと上位アクセラレータ・長時間ランタイムを利用できます。",
+          "spec": {
             "total": 2000,
-            "remaining": 1640,
-            "noteLeft": "A100 約125時間 / 最上位GPU優先"
-          }
-        }
-      }
-    },
-    {
-      "id": "ai-studio-gemini-api",
-      "title": "Gemini API（Google AI Studio）クレジット枠",
-      "subline": "利用中・aistudio.google.com",
-      "category": "developer",
-      "isHidden": true,
-      "isNew": false,
-      "plans": ["ai-plus", "ai-pro", "ai-ultra-5x", "ai-ultra-20x"],
-      "provider": "AI Studio",
-      "bannerType": "ai-studio",
-      "bannerTitle": "Google AI Studio",
-      "bannerSub": "Gemini API Key",
-      "claimUrl": "https://aistudio.google.com/",
-      "docsUrl": "https://ai.google.dev/",
-      "defaultStatus": "expiring",
-      "unclaimedUsd": 0,
-      "ctaLabel": "詳細",
-      "ctaPrimary": false,
-      "description": "Google AI StudioからのGemini API呼び出しや実験プロジェクトに適用中の月次クレジット残高と日次上限枠です。",
-      "howToClaim": "Google AI Studio でAPIキーを作成し、対象プロジェクトの請求先アカウントにクレジットを紐づけます。",
-      "resource": {
-        "label": "今月クレジット残高",
-        "unit": "USD",
-        "currency": "$",
-        "total": 10.0,
-        "remaining": 4.2,
-        "barColor": "red",
-        "noteLeft": "Pro上位モデル日次上限4倍を適用中",
-        "noteRight": "あと18日",
-        "noteRightUrgent": true
-      },
-      "expiryDays": 18,
-      "recommendOrder": 3,
-      "planOverrides": {
-        "ai-plus": {
-          "bannerSub": "AI Plus • 拡張レート枠",
-          "description": "Google AI Plus 向けの AI Studio 実験利用枠および拡張レートリミットです。",
-          "resource": {
-            "total": 5.0,
-            "remaining": 3.5,
-            "noteLeft": "Plusモデル日次上限2倍を適用中"
-          }
-        },
-        "ai-ultra-5x": {
-          "bannerSub": "Ultra 5x • 大規模API枠",
-          "resource": {
-            "total": 40.0,
-            "remaining": 28.5,
-            "noteLeft": "Pro比 5倍の高スループット上限を適用中"
+            "displayTotal": "2,000 CU / 月"
           }
         },
         "ai-ultra-20x": {
-          "bannerSub": "Ultra 20x • 最大API枠",
-          "resource": {
-            "total": 100.0,
-            "remaining": 74.0,
-            "noteLeft": "Pro比 20倍の最上位レート上限を適用中"
-          }
-        }
-      }
-    },
-    {
-      "id": "google-cloud-bonus",
-      "title": "Google Cloud 開発者クレジット（$10 ボーナス）",
-      "subline": "未受取・console.cloud.google.com",
-      "category": "developer",
-      "isHidden": true,
-      "isNew": false,
-      "plans": ["ai-pro", "ai-ultra-5x", "ai-ultra-20x"],
-      "provider": "Google Cloud",
-      "bannerType": "gcloud",
-      "bannerTitle": "Google Cloud",
-      "bannerSub": "$10 Bonus Credit",
-      "claimUrl": "https://console.cloud.google.com/billing",
-      "docsUrl": "https://developers.google.com/profile/help/benefits?hl=ja",
-      "defaultStatus": "unclaimed",
-      "unclaimedUsd": 10.0,
-      "ctaLabel": "受け取る",
-      "ctaPrimary": true,
-      "description": "Cloud Run、Cloud Storage、Vertex AI などの Google Cloud リソースに充当できる開発者向け追加クレジット特典です。",
-      "howToClaim": "Google Cloud Console の「お支払い」画面から対象プロモーションを有効化してください。",
-      "resource": {
-        "label": "未受取クレジット",
-        "unit": "USD",
-        "currency": "$",
-        "total": 10.0,
-        "remaining": 10.0,
-        "barColor": "amber",
-        "noteLeft": "請求先アカウント連携で即適用",
-        "noteRight": "あと24日",
-        "noteRightUrgent": true
-      },
-      "expiryDays": 24,
-      "recommendOrder": 4,
-      "planOverrides": {
-        "ai-ultra-5x": {
-          "title": "Google Cloud 開発者クレジット（$25 ボーナス）",
-          "bannerSub": "$25 Bonus Credit",
-          "unclaimedUsd": 25.0,
-          "resource": {
-            "total": 25.0,
-            "remaining": 25.0
-          }
-        },
-        "ai-ultra-20x": {
-          "title": "Google Cloud 開発者クレジット（$50 ボーナス）",
-          "bannerSub": "$50 Bonus Credit",
-          "unclaimedUsd": 50.0,
-          "resource": {
-            "total": 50.0,
-            "remaining": 50.0
+          "title": "Google Colab コンピューティング ユニット（2,000 CU/月）",
+          "bannerTitle": "2,000 CU / 月",
+          "bannerSub": "Ultra 20x • Google Colab",
+          "description": "Google AI Ultra 特典として毎月 2,000 コンピューティング ユニットと上位アクセラレータ・長時間ランタイムを利用できます。",
+          "spec": {
+            "total": 2000,
+            "displayTotal": "2,000 CU / 月"
           }
         }
       }
     },
     {
       "id": "google-flow-credits",
-      "title": "Google Flow / Veo 動画生成クレジット（1,000/月）",
-      "subline": "利用中・labs.google",
+      "title": "Google Flow AI クレジット（1,000/月）",
+      "neutralTitle": "Google Flow AI クリエイティブ クレジット（200〜25,000/月）",
+      "subline": "Google Flow • labs.google",
       "category": "credit",
+      "grantType": "metered",
+      "resetCycle": "monthly",
       "isHidden": true,
       "isNew": false,
       "plans": ["ai-plus", "ai-pro", "ai-ultra-5x", "ai-ultra-20x"],
       "provider": "Google Flow",
       "bannerType": "flow",
-      "bannerTitle": "Google Flow",
-      "bannerSub": "1,000 Credits / 月",
+      "bannerTitle": "1,000 Credits / 月",
+      "neutralBannerTitle": "200 – 25,000 / 月",
+      "bannerSub": "AI Creative Studio",
       "claimUrl": "https://labs.google/fx",
       "docsUrl": "https://gemini.google/jp/subscriptions/?hl=ja",
-      "defaultStatus": "claimed",
-      "unclaimedUsd": 0,
-      "ctaLabel": "詳細",
-      "ctaPrimary": false,
-      "description": "AI映像制作ツール Google Flow や Veo での動画生成、Whisk でのクリエイティブ制作に使える月次クレジット枠です。",
-      "howToClaim": "Google Labs（Flow）に契約アカウントでサインインすると毎月のクレジット枠が利用できます。",
-      "resource": {
-        "label": "今月の残りクレジット",
+      "description": "AI クリエイティブ スタジオ Google Flow で動画・シーン制作に利用できる月次クレジット枠です（Plus: 200、Pro: 1,000、Ultra 5x: 10,000、Ultra 20x: 25,000）。",
+      "howToClaim": "Google Flow（labs.google/fx）に契約アカウントでサインインして利用します。",
+      "spec": {
+        "label": "月次付与枠",
         "unit": "クレジット",
         "currency": null,
         "total": 1000,
-        "remaining": 680,
-        "barColor": "blue",
-        "noteLeft": "毎月1日に自動リセット",
-        "noteRight": "あと12日",
-        "noteRightUrgent": true
+        "displayTotal": "1,000 クレジット / 月",
+        "neutralDisplay": "Plus 200 / Pro 1,000 / Ultra 10,000〜25,000",
+        "cycleNote": "月次付与クレジット"
       },
-      "expiryDays": 12,
-      "recommendOrder": 5,
+      "recommendOrder": 3,
       "planOverrides": {
         "ai-plus": {
-          "title": "Google Flow クリエイティブクレジット（200/月）",
-          "bannerSub": "200 Credits / 月",
-          "resource": {
+          "title": "Google Flow AI クレジット（200/月）",
+          "bannerTitle": "200 Credits / 月",
+          "spec": {
             "total": 200,
-            "remaining": 150
+            "displayTotal": "200 クレジット / 月"
           }
         },
         "ai-ultra-5x": {
-          "title": "Google Flow / Veo 大容量AIクレジット（10,000/月）",
-          "bannerSub": "10,000 Credits / 月",
-          "description": "Ultra (5x) 特典として毎月10,000 AIクレジットを付与。最高画質Veo動画生成や追加クレジット購入にも対応します。",
-          "resource": {
+          "title": "Google Flow AI クレジット（10,000/月）",
+          "bannerTitle": "10,000 Credits / 月",
+          "spec": {
             "total": 10000,
-            "remaining": 8200
+            "displayTotal": "10,000 クレジット / 月"
           }
         },
         "ai-ultra-20x": {
-          "title": "Google Flow / Veo 最上位AIクレジット（25,000/月）",
-          "bannerSub": "25,000 Credits / 月",
-          "description": "Ultra (20x) 最上位特典として毎月25,000 AIクレジットを付与。商用レベルのVeo映像制作を存分に利用できます。",
-          "resource": {
+          "title": "Google Flow AI クレジット（25,000/月）",
+          "bannerTitle": "25,000 Credits / 月",
+          "spec": {
             "total": 25000,
-            "remaining": 21400
+            "displayTotal": "25,000 クレジット / 月"
+          }
+        }
+      }
+    },
+    {
+      "id": "google-cloud-bonus",
+      "title": "Google Skills 月次クレジット（35 クレジット/月）",
+      "neutralTitle": "Google Skills 月次クレジット（35 クレジット/月）",
+      "subline": "Google Cloud Innovators • developers.google.com",
+      "category": "developer",
+      "grantType": "claimable",
+      "resetCycle": "monthly",
+      "isHidden": true,
+      "isNew": false,
+      "plans": ["ai-pro", "ai-ultra-5x", "ai-ultra-20x"],
+      "provider": "Developer Program",
+      "bannerType": "gcloud",
+      "bannerTitle": "35 Credits / 月",
+      "neutralBannerTitle": "35 Credits / 月",
+      "bannerSub": "Google Skills / Innovators",
+      "claimUrl": "https://developers.google.com/profile",
+      "docsUrl": "https://developers.google.com/profile/help/benefits?hl=ja",
+      "description": "Google Developer Program（Google Cloud Innovators / GEAR 登録）に含まれる毎月 35 クレジットのハンズオン学習・ラボ利用枠です。",
+      "howToClaim": "Google Developer Program の「マイ コミュニティとプログラム」から Google Cloud Innovators に参加すると付与されます。",
+      "spec": {
+        "label": "月次付与枠",
+        "unit": "クレジット",
+        "currency": null,
+        "total": 35,
+        "displayTotal": "35 クレジット / 月",
+        "neutralDisplay": "35 クレジット / 月（要 Innovators 参加）",
+        "cycleNote": "要コミュニティ参加"
+      },
+      "recommendOrder": 4
+    },
+    {
+      "id": "ai-studio-gemini-api",
+      "title": "Google AI Studio & Android Studio 拡張アクセス",
+      "neutralTitle": "Google AI Studio & Android Studio 拡張アクセス",
+      "subline": "コーディング高速化 • aistudio.google.com",
+      "category": "developer",
+      "grantType": "automatic",
+      "resetCycle": null,
+      "isHidden": true,
+      "isNew": false,
+      "plans": ["ai-pro", "ai-ultra-5x", "ai-ultra-20x"],
+      "provider": "AI Studio",
+      "bannerType": "ai-studio",
+      "bannerTitle": "Google AI Studio",
+      "neutralBannerTitle": "Google AI Studio",
+      "bannerSub": "Gemini 4 Neon 拡張枠",
+      "claimUrl": "https://aistudio.google.com/",
+      "docsUrl": "https://one.google.com/about/google-ai-plans/?hl=ja",
+      "description": "Google AI Studio および Android Studio のエージェント型 AI アシスタントにおける Gemini 4 Neon 最上位モデルの使用量上限が拡大されます。",
+      "howToClaim": "契約アカウントで Google AI Studio または Android Studio にサインインすると適用されます。",
+      "spec": {
+        "label": "提供形態",
+        "unit": null,
+        "currency": null,
+        "total": null,
+        "displayTotal": "Gemini 4 Neon 上限拡大",
+        "neutralDisplay": "Pro: 上限拡大 / Ultra: さらに拡大",
+        "cycleNote": "プラン付帯"
+      },
+      "recommendOrder": 5,
+      "planOverrides": {
+        "ai-ultra-5x": {
+          "bannerSub": "Ultra 5x • 上限さらに拡大",
+          "spec": {
+            "displayTotal": "Ultra 拡張レート上限"
+          }
+        },
+        "ai-ultra-20x": {
+          "bannerSub": "Ultra 20x • 最大レート枠",
+          "spec": {
+            "displayTotal": "Ultra 最大レート上限"
           }
         }
       }
     },
     {
       "id": "antigravity-priority",
-      "title": "Google Antigravity 優先クォータ特典",
-      "subline": "未受取・antigravity.google",
+      "title": "Google Antigravity エージェント開発枠",
+      "neutralTitle": "Google Antigravity エージェント開発枠",
+      "subline": "エージェント開発環境 • antigravity.google",
       "category": "developer",
+      "grantType": "automatic",
+      "resetCycle": null,
       "isHidden": true,
       "isNew": false,
       "plans": ["ai-pro", "ai-ultra-5x", "ai-ultra-20x"],
       "provider": "Antigravity",
       "bannerType": "antigravity",
       "bannerTitle": "Antigravity",
-      "bannerSub": "AI Priority Quota",
+      "neutralBannerTitle": "Antigravity",
+      "bannerSub": "Standard Agent Rate",
       "claimUrl": "https://one.google.com/benefits",
-      "docsUrl": "https://one.google.com/about/google-ai-plans/",
-      "defaultStatus": "unclaimed",
-      "unclaimedUsd": 0,
-      "ctaLabel": "受け取る",
-      "ctaPrimary": true,
-      "description": "Google AI Pro 会員向けのエージェント開発環境における高速モデル優先クォータおよび拡張ワークフロー枠を有効化できます。",
-      "howToClaim": "Google Antigravity のアカウント設定で Google AI 契約アカウントを連携すると優先クォータが適用されます。",
-      "statusBoxText": "未有効化（今すぐ利用可）",
-      "resource": null,
-      "expiryDays": null,
+      "docsUrl": "https://gemini.google/jp/subscriptions/?hl=ja",
+      "description": "エージェント型開発プラットフォーム Google Antigravity における Gemini 4 Neon アクセス拡大およびプランに応じたレート制限が適用されます。",
+      "howToClaim": "Google Antigravity に契約中の Google アカウントでログインするとレート枠が適用されます。",
+      "spec": {
+        "label": "レート制限枠",
+        "unit": null,
+        "currency": null,
+        "total": null,
+        "displayTotal": "標準レート制限（Pro枠）",
+        "neutralDisplay": "Pro: 標準 / Ultra 5x: 引上げ / Ultra 20x: 最大",
+        "cycleNote": "プラン付帯"
+      },
       "recommendOrder": 6,
       "planOverrides": {
         "ai-ultra-5x": {
-          "title": "Google Antigravity Ultra 優先アクセス（5x枠）",
-          "bannerSub": "Ultra 5x Priority Quota",
-          "description": "Pro比 5倍のエージェント実行クォータおよび並列ワークフロー優先アクセスを利用できます。"
+          "title": "Google Antigravity レート制限引き上げ（Ultra 5x）",
+          "bannerSub": "Ultra 5x Higher Rate",
+          "description": "Google Antigravity でエージェント モデルのレート制限が引き上げられます。",
+          "spec": {
+            "displayTotal": "レート制限引き上げ（5x）"
+          }
         },
         "ai-ultra-20x": {
-          "title": "Google Antigravity Ultra 最優先アクセス（20x枠）",
-          "bannerSub": "Ultra 20x Max Quota",
-          "description": "Pro比 20倍の最大エージェント実行クォータ、最上位モデル常時優先アクセスが解放されます。"
+          "title": "Google Antigravity 最大レート制限（Ultra 20x）",
+          "bannerSub": "Ultra 20x Max Rate",
+          "description": "Google Antigravity でエージェント モデルのレート制限が最大に引き上げられます。",
+          "spec": {
+            "displayTotal": "最大レート制限（20x）"
+          }
         }
       }
     },
     {
       "id": "deep-think-mariner",
-      "title": "Gemini Deep Think & 最先端エージェント先行アクセス",
-      "subline": "Ultra限定・gemini.google.com",
+      "title": "Project Genie & Gemini 4 Carbon 先行機能",
+      "neutralTitle": "Project Genie & Gemini 4 Carbon（Ultra 限定）",
+      "subline": "Google AI Ultra 限定 • gemini.google.com",
       "category": "credit",
+      "grantType": "automatic",
+      "resetCycle": null,
       "isHidden": true,
       "isNew": true,
       "plans": ["ai-ultra-5x", "ai-ultra-20x"],
       "provider": "Google AI Ultra",
       "bannerType": "deep-think",
-      "bannerTitle": "Deep Think",
-      "bannerSub": "Ultra Exclusive Access",
+      "bannerTitle": "Project Genie",
+      "neutralBannerTitle": "Project Genie",
+      "bannerSub": "Genie 3 & Gemini 4 Carbon",
       "claimUrl": "https://gemini.google.com/",
       "docsUrl": "https://gemini.google/jp/subscriptions/?hl=ja",
-      "defaultStatus": "unclaimed",
-      "unclaimedUsd": 0,
-      "ctaLabel": "有効化する",
-      "ctaPrimary": true,
-      "description": "Google AI Ultra 限定の高度推論モード「Deep Think」および自律ブラウザ操作エージェント等の最先端機能への先行アクセス枠です。",
-      "howToClaim": "Gemini アプリの設定から Ultra 先行機能（Deep Think / Agent 機能）をオンにします。",
-      "statusBoxText": "Ultra限定・未有効化",
-      "resource": null,
-      "expiryDays": null,
+      "description": "Genie 3 世界モデルでインタラクティブな世界をリアルタイム作成・探索できる Project Genie や、Tasks in Gemini 等の高度な先行機能を利用できます。",
+      "howToClaim": "Google AI Ultra 契約アカウントで Gemini および Labs 機能にアクセスします。",
+      "spec": {
+        "label": "提供形態",
+        "unit": null,
+        "currency": null,
+        "total": null,
+        "displayTotal": "Ultra 限定アクセス",
+        "neutralDisplay": "Ultra 5x / 20x 限定特典",
+        "cycleNote": "プラン付帯"
+      },
       "recommendOrder": 6.5
     },
     {
       "id": "youtube-premium-lite",
       "title": "YouTube Premium Lite・個人プラン",
-      "subline": "今すぐご利用いただけます",
+      "neutralTitle": "YouTube Premium 特典（Lite 個人 / ファミリー）",
+      "subline": "Google One 標準特典 • one.google.com",
       "category": "standard",
+      "grantType": "automatic",
+      "resetCycle": null,
       "isHidden": false,
       "isNew": true,
       "plans": ["ai-pro", "ai-ultra-5x", "ai-ultra-20x"],
       "provider": "Google One",
       "bannerType": "yt-lite",
       "bannerTitle": "Premium Lite",
+      "neutralBannerTitle": "YouTube Premium",
       "bannerSub": "",
       "claimUrl": "https://one.google.com/benefits",
-      "docsUrl": "https://one.google.com/benefits",
-      "defaultStatus": "unclaimed",
-      "unclaimedUsd": 0,
-      "ctaLabel": "受け取る",
-      "ctaPrimary": true,
-      "description": "Google AI Pro プランに含まれる Premium Lite で、ほとんどの動画を広告なしで、オフラインでもバックグラウンドでもお楽しみください。",
-      "howToClaim": "Google One の「特典」ページから「YouTube Premium Lite」を開き、有効化を完了します。",
-      "statusBoxText": "未有効化（今すぐ利用可）",
-      "resource": null,
-      "expiryDays": null,
+      "docsUrl": "https://one.google.com/about/google-ai-plans/?hl=ja",
+      "description": "Google AI Pro には YouTube Premium Lite 個人プラン、Google AI Ultra には YouTube Premium ファミリー プラン（最大5人の家族と共有・Music込）が含まれます。",
+      "howToClaim": "Google One の「特典」ページ（one.google.com/benefits）から有効化状況を確認できます。",
+      "spec": {
+        "label": "対象プラン仕様",
+        "unit": null,
+        "currency": null,
+        "total": null,
+        "displayTotal": "Premium Lite（個人）",
+        "neutralDisplay": "Pro: Lite 個人 / Ultra: ファミリー（最大6人）",
+        "cycleNote": "プラン付帯"
+      },
       "recommendOrder": 7,
       "planOverrides": {
         "ai-ultra-5x": {
-          "title": "YouTube Premium ファミリープラン（最大6人）",
+          "title": "YouTube Premium ファミリー プラン",
           "bannerTitle": "YouTube Premium",
-          "bannerSub": "ファミリー（最大6人・Music込）",
-          "description": "Google AI Ultra 特典としてフル機能の YouTube Premium ファミリープランが帯同。家族最大6人まで広告なし・YouTube Music全機能を利用できます。",
-          "howToClaim": "Google One の「特典」ページから YouTube Premium ファミリープランを有効化し、ファミリーグループへ適用します。"
+          "bannerSub": "ファミリー（本人＋最大5人）",
+          "description": "本人と最大5人のファミリーメンバーで YouTube と YouTube Music を広告なし・オフライン・バックグラウンド再生で利用できます。",
+          "spec": {
+            "displayTotal": "ファミリープラン（最大6人）"
+          }
         },
         "ai-ultra-20x": {
-          "title": "YouTube Premium ファミリープラン（最大6人）",
+          "title": "YouTube Premium ファミリー プラン",
           "bannerTitle": "YouTube Premium",
-          "bannerSub": "ファミリー（最大6人・Music込）",
-          "description": "Google AI Ultra 特典としてフル機能の YouTube Premium ファミリープランが帯同。家族最大6人まで広告なし・YouTube Music全機能を利用できます。",
-          "howToClaim": "Google One の「特典」ページから YouTube Premium ファミリープランを有効化し、ファミリーグループへ適用します。"
+          "bannerSub": "ファミリー（本人＋最大5人）",
+          "description": "本人と最大5人のファミリーメンバーで YouTube と YouTube Music を広告なし・オフライン・バックグラウンド再生で利用できます。",
+          "spec": {
+            "displayTotal": "ファミリープラン（最大6人）"
+          }
         }
       }
     },
     {
       "id": "google-health-premium",
       "title": "Google Health Premium",
-      "subline": "有効化済み・Google One 標準特典",
+      "neutralTitle": "Google Health Premium",
+      "subline": "Google One 標準特典 • one.google.com",
       "category": "standard",
+      "grantType": "automatic",
+      "resetCycle": null,
       "isHidden": false,
       "isNew": true,
       "plans": ["ai-pro", "ai-ultra-5x", "ai-ultra-20x"],
       "provider": "Google One",
       "bannerType": "health",
       "bannerTitle": "Google Health",
+      "neutralBannerTitle": "Google Health",
       "bannerSub": "",
       "claimUrl": "https://one.google.com/benefits",
-      "docsUrl": "https://one.google.com/benefits",
-      "defaultStatus": "claimed",
-      "unclaimedUsd": 0,
-      "ctaLabel": "詳細",
-      "ctaPrimary": false,
-      "description": "Gemini を搭載し、簡単に利用できる追跡機能やパーソナライズされたコーチング機能で、ベストな健康状態を目指しましょう。",
-      "howToClaim": "Google One 特典画面から Google Health アカウントへ自動連携されます。",
-      "statusBoxText": "有効化済み・プラン継続中有効",
-      "resource": null,
-      "expiryDays": null,
+      "docsUrl": "https://one.google.com/about/google-ai-plans/?hl=ja",
+      "description": "Gemini 搭載の専用ヘルス コーチングや追跡機能を利用できます（対象デバイスが必要）。",
+      "howToClaim": "Google One 特典ページから対象デバイス・アカウントに連携されます。",
+      "spec": {
+        "label": "対象プラン仕様",
+        "unit": null,
+        "currency": null,
+        "total": null,
+        "displayTotal": "Google Health Premium",
+        "neutralDisplay": "Pro / Ultra 付帯特典",
+        "cycleNote": "プラン付帯"
+      },
       "recommendOrder": 8
     },
     {
       "id": "google-home-premium",
-      "title": "Google Home Premium のサブスクリプション",
-      "subline": "有効化済み・Google One 標準特典",
+      "title": "Google Home Premium（Standard プラン）",
+      "neutralTitle": "Google Home Premium（Standard / Advanced）",
+      "subline": "Google One 標準特典 • one.google.com",
       "category": "standard",
+      "grantType": "automatic",
+      "resetCycle": null,
       "isHidden": false,
       "isNew": true,
       "plans": ["ai-pro", "ai-ultra-5x", "ai-ultra-20x"],
       "provider": "Google One",
       "bannerType": "home",
       "bannerTitle": "Google Home",
-      "bannerSub": "",
+      "neutralBannerTitle": "Google Home",
+      "bannerSub": "Standard プラン",
       "claimUrl": "https://one.google.com/benefits",
-      "docsUrl": "https://one.google.com/benefits",
-      "defaultStatus": "claimed",
-      "unclaimedUsd": 0,
-      "ctaLabel": "詳細",
-      "ctaPrimary": false,
-      "description": "すべての対応デバイスで動画履歴の保存期間が長くなるほか、利用できる機能も増え、住まいをより安全で便利にできます。",
-      "howToClaim": "Google Home アプリと同一アカウントでログインすると自動で有効になります。",
-      "statusBoxText": "有効化済み・プラン継続中有効",
-      "resource": null,
-      "expiryDays": null,
-      "recommendOrder": 9
+      "docsUrl": "https://one.google.com/about/google-ai-plans/?hl=ja",
+      "description": "30日間のアクティビティ動画履歴と Gemini 機能を利用できる Google Home Premium Standard プラン（月額 $10 相当）が付帯します。",
+      "howToClaim": "Google Home アプリと同一アカウントでサインインして特典を有効化します。",
+      "spec": {
+        "label": "対象プラン仕様",
+        "unit": null,
+        "currency": null,
+        "total": null,
+        "displayTotal": "Standard（30日動画履歴）",
+        "neutralDisplay": "Pro: Standard / Ultra: Advanced",
+        "cycleNote": "プラン付帯"
+      },
+      "recommendOrder": 9,
+      "planOverrides": {
+        "ai-ultra-5x": {
+          "title": "Google Home Premium（Advanced プラン）",
+          "bannerSub": "Advanced プラン",
+          "description": "24時間連続動画履歴・アクティビティの説明・Gemini 機能を利用できる Advanced プラン（月額 $20 相当）が付帯します。",
+          "spec": {
+            "displayTotal": "Advanced（連続動画履歴）"
+          }
+        },
+        "ai-ultra-20x": {
+          "title": "Google Home Premium（Advanced プラン）",
+          "bannerSub": "Advanced プラン",
+          "description": "24時間連続動画履歴・アクティビティの説明・Gemini 機能を利用できる Advanced プラン（月額 $20 相当）が付帯します。",
+          "spec": {
+            "displayTotal": "Advanced（連続動画履歴）"
+          }
+        }
+      }
     },
     {
       "id": "gemini-advanced",
-      "title": "Gemini（使用量上限 4 倍・上位モデル）",
-      "subline": "自動適用中・gemini.google.com",
+      "title": "Gemini アプリ & Workspace 拡張（Gemini 4 Neon・上限4倍）",
+      "neutralTitle": "Gemini アプリ & Workspace 統合（上限 2倍〜Pro比 20倍）",
+      "subline": "Google One AI コア特典 • gemini.google.com",
       "category": "standard",
+      "grantType": "automatic",
+      "resetCycle": null,
       "isHidden": false,
       "isNew": true,
       "plans": ["ai-plus", "ai-pro", "ai-ultra-5x", "ai-ultra-20x"],
       "provider": "Google One",
       "bannerType": "gemini",
-      "bannerTitle": "Gemini",
+      "bannerTitle": "Gemini 4 Neon",
+      "neutralBannerTitle": "Gemini 4",
       "bannerSub": "",
       "claimUrl": "https://gemini.google.com/",
       "docsUrl": "https://gemini.google/jp/subscriptions/?hl=ja",
-      "defaultStatus": "claimed",
-      "unclaimedUsd": 0,
-      "ctaLabel": "詳細",
-      "ctaPrimary": false,
-      "description": "Gemini 上位モデルへのアクセス、Deep Research、Gmail・Google ドキュメント連携の拡張枠が適用されています。",
-      "howToClaim": "プラン加入と同時に Gemini アプリおよび Google Workspace 連携へ自動適用されます。",
-      "statusBoxText": "自動適用中・プラン継続中有効",
-      "resource": null,
-      "expiryDays": null,
+      "description": "Gemini 4 Neon へのアクセス、無料版の 4 倍の使用量上限、Deep Research、Gemini Notebook（上限5倍）、Gmail・ドキュメント・スプレッドシート統合が含まれます。",
+      "howToClaim": "プラン契約と同時に Gemini アプリおよび Google Workspace アプリへ自動適用されます。",
+      "spec": {
+        "label": "モデル・上限仕様",
+        "unit": null,
+        "currency": null,
+        "total": null,
+        "displayTotal": "Gemini 4 Neon（無料比 4倍）",
+        "neutralDisplay": "Plus: 2倍 / Pro: 4倍 / Ultra: Pro比 5〜20倍",
+        "cycleNote": "自動適用"
+      },
       "recommendOrder": 10,
       "planOverrides": {
         "ai-plus": {
-          "title": "Gemini（使用量上限 2 倍・Plusモデル）",
-          "description": "無料版の2倍の使用量上限と基本的な Google Workspace ツール連携が適用されています。"
+          "title": "Gemini アプリ & Workspace 拡張（Gemini 4 Hydrogen・上限2倍）",
+          "bannerTitle": "Gemini 4 Hydrogen",
+          "description": "Gemini 4 Hydrogen へのアクセス、無料版の 2 倍の使用量上限、Gemini Notebook（上限5倍）、Gmail・Vids 統合が含まれます。",
+          "spec": {
+            "displayTotal": "Gemini 4 Hydrogen（無料比 2倍）"
+          }
         },
         "ai-ultra-5x": {
-          "title": "Gemini（Pro比 5倍上限・最上位モデル）",
-          "bannerTitle": "Gemini Ultra 5x",
-          "description": "Pro比 5倍の使用量上限、最上位フラッグシップモデルおよび長文 Deep Research が適用されています。"
+          "title": "Gemini アプリ & Workspace 最上位枠（Gemini 4 Carbon・Pro比5倍）",
+          "bannerTitle": "Gemini 4 Carbon",
+          "description": "最上位モデル Gemini 4 Carbon へのアクセス引き上げと AI Pro 比 5 倍の使用量上限、Notebook 最先端機能が適用されます。",
+          "spec": {
+            "displayTotal": "Gemini 4 Carbon（Pro比 5倍）"
+          }
         },
         "ai-ultra-20x": {
-          "title": "Gemini（Pro比 20倍上限・最上位モデル）",
-          "bannerTitle": "Gemini Ultra 20x",
-          "description": "Pro比 20倍の最大使用量上限、最上位フラッグシップモデルおよびヘビーワークロード処理が適用されています。"
+          "title": "Gemini アプリ & Workspace 最大枠（Gemini 4 Carbon・Pro比20倍）",
+          "bannerTitle": "Gemini 4 Carbon",
+          "description": "最上位モデル Gemini 4 Carbon の最大利用枠と AI Pro 比 20 倍の使用量上限、Notebook 最大上限が適用されます。",
+          "spec": {
+            "displayTotal": "Gemini 4 Carbon（Pro比 20倍）"
+          }
         }
       }
     },
     {
       "id": "cloud-storage-2tb",
-      "title": "Google One クラウドストレージ（2 TB）",
-      "subline": "利用中・Google One 標準特典",
+      "title": "Google One クラウド ストレージ（5 TB）",
+      "neutralTitle": "Google One クラウド ストレージ（400 GB 〜 30 TB）",
+      "subline": "Google One 標準特典 • one.google.com",
       "category": "standard",
+      "grantType": "automatic",
+      "resetCycle": null,
       "isHidden": false,
       "isNew": false,
       "plans": ["ai-plus", "ai-pro", "ai-ultra-5x", "ai-ultra-20x"],
       "provider": "Google One",
       "bannerType": "storage",
-      "bannerTitle": "2 TB ストレージ",
+      "bannerTitle": "5 TB ストレージ",
+      "neutralBannerTitle": "400 GB – 30 TB",
       "bannerSub": "",
       "claimUrl": "https://one.google.com/storage",
-      "docsUrl": "https://one.google.com/about",
-      "defaultStatus": "claimed",
-      "unclaimedUsd": 0,
-      "ctaLabel": "詳細",
-      "ctaPrimary": false,
-      "description": "Google ドライブ、Gmail、Google フォトで共有して使える大容量クラウドストレージ。ファミリー最大5人と共有可能です。",
+      "docsUrl": "https://one.google.com/about/google-ai-plans/?hl=ja",
+      "description": "Gmail、Google ドライブ、Google フォトで共通して利用できる大容量クラウド ストレージです。ファミリー共有で最大 5 人のメンバーと共有できます。",
       "howToClaim": "契約プランのストレージ容量がアカウント全体へ自動適用されます。",
-      "resource": {
-        "label": "残りストレージ容量",
+      "spec": {
+        "label": "契約ストレージ枠",
         "unit": "GB",
         "currency": null,
-        "total": 2048,
-        "remaining": 1620,
-        "barColor": "blue",
-        "noteLeft": "使用中 428 GB（21%）",
-        "noteRight": "プラン継続中有効",
-        "noteRightUrgent": false
+        "total": 5120,
+        "displayTotal": "5 TB（5,120 GB）",
+        "neutralDisplay": "Plus 400GB / Pro 5TB / Ultra 20〜30TB",
+        "cycleNote": "ドライブ・Gmail・フォト共通"
       },
-      "expiryDays": null,
       "recommendOrder": 11,
       "planOverrides": {
         "ai-plus": {
-          "title": "Google One クラウドストレージ（400 GB）",
+          "title": "Google One クラウド ストレージ（400 GB）",
           "bannerTitle": "400 GB ストレージ",
-          "description": "Google ドライブ、Gmail、Google フォトで共有して使える 400 GB クラウドストレージです。",
-          "resource": {
+          "spec": {
+            "unit": "GB",
             "total": 400,
-            "remaining": 285,
-            "noteLeft": "使用中 115 GB（29%）"
+            "displayTotal": "400 GB"
           }
         },
         "ai-ultra-5x": {
-          "title": "Google One クラウドストレージ（20 TB）",
+          "title": "Google One クラウド ストレージ（20 TB）",
           "bannerTitle": "20 TB ストレージ",
-          "description": "動画素材や大規模データセットも余裕で保存できる 20 TB 超大容量ストレージ。ファミリー最大5人と共有可能です。",
-          "resource": {
+          "spec": {
             "unit": "TB",
             "total": 20,
-            "remaining": 16.4,
-            "noteLeft": "使用中 3.6 TB（18%）"
+            "displayTotal": "20 TB"
           }
         },
         "ai-ultra-20x": {
-          "title": "Google One クラウドストレージ（30 TB）",
+          "title": "Google One クラウド ストレージ（30 TB）",
           "bannerTitle": "30 TB ストレージ",
-          "description": "Google One 最大級の 30 TB クラウドストレージ。プロの映像制作や大規模アーカイブにも最適です。",
-          "resource": {
+          "spec": {
             "unit": "TB",
             "total": 30,
-            "remaining": 24.8,
-            "noteLeft": "使用中 5.2 TB（17%）"
+            "displayTotal": "30 TB"
           }
         }
       }
