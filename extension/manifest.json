@@ -1,15 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Google One Expand",
-  "version": "2.2.0",
-  "description": "画面を一切開かず裏通信APIで Google One・Colab・Flow・Developer Program のプランとクレジット残高を高速同期します。",
+  "version": "2.5.0",
+  "description": "画面を一切開かず Google One の契約プラン・実ストレージ容量と Colab 公式 CLI の残 CU を高速同期します。",
   "permissions": ["storage", "tabs"],
   "host_permissions": [
     "https://one.google.com/*",
-    "https://colab.research.google.com/*",
-    "https://labs.google/*",
-    "https://aisandbox-pa.googleapis.com/*",
-    "https://me.developers.google.com/*",
     "http://localhost:8787/*",
     "http://127.0.0.1:8787/*",
     "https://amaihirugao.github.io/*"
@@ -25,8 +21,6 @@
     {
       "matches": [
         "https://one.google.com/*",
-        "https://colab.research.google.com/*",
-        "https://labs.google/*",
         "https://me.developers.google.com/*"
       ],
       "js": ["content.js"],
