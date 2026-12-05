@@ -11,8 +11,13 @@
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import os from 'node:os';
 import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+
+const execFileAsync = promisify(execFile);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -344,7 +349,148 @@ async function handleApi(req, res, parsedUrl) {
     return;
   }
 
+  // 7. Google Colab 公式 CLI (`colab usage`) から実測 CU 残高を直接取得するエンドポイント
+  if (req.method === 'GET' && pathname === '/api/colab/usage') {
+    try {
+      const colabBin = await resolveColabBinary();
+      if (!colabBin) {
+        sendJson(res, 200, {
+          ok: false,
+          installed: false,
+          needsAuth: false,
+          error: 'google-colab-cli が未インストールです',
+        });
+        return;
+      }
+
+      const authed = await isColabCliAuthenticated();
+      if (!authed) {
+        sendJson(res, 200, {
+          ok: false,
+          installed: true,
+          needsAuth: true,
+          error: 'Colab CLI 未認証です。ターミナルで colab usage を1回実行してログインしてください',
+        });
+        return;
+      }
+
+      const { stdout } = await execFileAsync(colabBin, ['usage'], {
+        timeout: 12000,
+        env: { ...process.env, PATH: `${path.join(os.homedir(), '.local/bin')}:${process.env.PATH || ''}` },
+      });
+
+      const balanceMatch = stdout.match(/Current balance:\s*(\d+(?:\.\d+)?)\s*compute units/i);
+      if (!balanceMatch) {
+        sendJson(res, 200, { ok: false, installed: true, needsAuth: false, error: 'CU残高の解析に失敗しました', raw: stdout.slice(0, 200) });
+        return;
+      }
+
+      const remaining = Math.round(parseFloat(balanceMatch[1]) * 10) / 10;
+      const rateMatch = stdout.match(/Usage rate:\s*(\d+(?:\.\d+)?)\s*\/hr/i);
+      const activeMatch = stdout.match(/Active assignments:\s*(\d+)/i);
+      const rate = rateMatch ? parseFloat(rateMatch[1]) : 0;
+      const activeCount = activeMatch ? parseInt(activeMatch[1], 10) : 0;
+      const noteLeft =
+        rate > 0
+          ? `消費 ${rate.toFixed(2)} CU/時 • 稼働 ${activeCount} 件`
+          : `稼働ランタイム ${activeCount} 件（Colab CLI 実測）`;
+
+      const colabItem = {
+        benefitId: 'colab-gpu',
+        status: remaining < 30 ? 'expiring' : 'claimed',
+        remaining,
+        noteLeft,
+        source: 'Google Colab 公式 CLI (colab usage)',
+        collectedAt: new Date().toISOString(),
+      };
+
+      // ログイン済みアカウントレコードがあれば自動マージ保存
+      const emailParam = searchParams.get('email');
+      if (emailParam) {
+        const existing = await loadAccountRecord(emailParam);
+        if (existing && existing.plan) {
+          const overrides = { ...(existing.overrides || {}) };
+          overrides[`${existing.plan}:colab-gpu`] = {
+            ...(overrides[`${existing.plan}:colab-gpu`] || {}),
+            status: colabItem.status,
+            remaining: colabItem.remaining,
+            noteLeft: colabItem.noteLeft,
+            collectedSource: colabItem.source,
+            collectedAt: colabItem.collectedAt,
+          };
+          await saveAccountRecord({
+            ...existing,
+            overrides,
+            collectionLog: [
+              ...(existing.collectionLog || []).slice(-19),
+              {
+                source: 'Colab 公式 CLI',
+                summary: `実測残高 ${remaining} CU（稼働 ${activeCount} 件）を取得`,
+                at: colabItem.collectedAt,
+              },
+            ],
+          });
+        }
+      }
+
+      sendJson(res, 200, { ok: true, installed: true, needsAuth: false, colab: colabItem });
+    } catch (err) {
+      sendJson(res, 200, { ok: false, installed: true, error: err.message });
+    }
+    return;
+  }
+
   sendJson(res, 404, { ok: false, error: 'API endpoint not found' });
+}
+
+/**
+ * google-colab-cli の実行ファイルパスを解決する
+ */
+async function resolveColabBinary() {
+  const candidates = [
+    process.env.COLAB_BIN,
+    path.join(os.homedir(), '.local/bin/colab'),
+    '/opt/homebrew/bin/colab',
+    '/usr/local/bin/colab',
+  ].filter(Boolean);
+
+  for (const p of candidates) {
+    try {
+      await fs.access(p);
+      return p;
+    } catch {
+      // 次へ
+    }
+  }
+  return null;
+}
+
+/**
+ * macOS キーチェーンまたは旧トークンファイルに colab-cli の認証情報があるか事前確認する
+ * （未認証時に勝手にブラウザ OAuth が起動するのを防ぐ）
+ */
+async function isColabCliAuthenticated() {
+  try {
+    await fs.access(path.join(os.homedir(), '.config/colab-cli/token.json'));
+    return true;
+  } catch {
+    // キーチェーンを確認
+  }
+  if (process.platform === 'darwin') {
+    try {
+      await execFileAsync('security', [
+        'find-generic-password',
+        '-s',
+        'google-colab-cli',
+        '-a',
+        'oauth_token',
+      ]);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 /**

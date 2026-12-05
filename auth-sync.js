@@ -415,35 +415,81 @@
     }
   }
 
+  /**
+   * ローカル同期サーバー経由で Google Colab 公式 CLI (`colab usage`) の実測 CU 残高を取得して反映する
+   */
+  async function pullColabUsageFromCli() {
+    if (!authState.serverOnline || !authState.account?.profile?.email) return false;
+    const targetPlan = authState.account.plan || window.GoogleOneDashboard?.getCurrentPlan();
+    if (!targetPlan) return false;
+    try {
+      const res = await fetch(
+        `${SYNC_SERVER_BASE}/api/colab/usage?email=${encodeURIComponent(authState.account.profile.email)}`
+      );
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (!data.ok || !data.colab) return false;
+
+      const c = data.colab;
+      const overrides = { ...(authState.account.overrides || {}) };
+      overrides[`${targetPlan}:colab-gpu`] = {
+        ...(overrides[`${targetPlan}:colab-gpu`] || {}),
+        status: c.status,
+        remaining: c.remaining,
+        noteLeft: c.noteLeft,
+      };
+      authState.hasSyncedData = true;
+      applyAccountToDashboard({
+        ...authState.account,
+        plan: targetPlan,
+        overrides,
+        collectionLog: [
+          ...(authState.account.collectionLog || []).slice(-19),
+          {
+            source: 'Colab 公式 CLI',
+            summary: `残 ${c.remaining} CU を実測取得`,
+            at: c.collectedAt || new Date().toISOString(),
+          },
+        ],
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function pullLatestFromServer() {
     await checkSyncServer();
     if (!authState.serverOnline || !authState.account?.profile?.email) return false;
+    let updated = false;
     try {
       const res = await fetch(
         `${SYNC_SERVER_BASE}/api/account?email=${encodeURIComponent(authState.account.profile.email)}`
       );
-      if (!res.ok) return false;
-      const data = await res.json();
-      if (data.ok && data.account) {
-        if (authState.account?.profile?.picture && !data.account.profile?.picture) {
-          data.account.profile = {
-            ...(data.account.profile || {}),
-            picture: authState.account.profile.picture,
-          };
+      if (res.ok) {
+        const data = await res.json();
+        if (data.ok && data.account) {
+          if (authState.account?.profile?.picture && !data.account.profile?.picture) {
+            data.account.profile = {
+              ...(data.account.profile || {}),
+              picture: authState.account.profile.picture,
+            };
+          }
+          if (
+            data.account.plan ||
+            (data.account.overrides && Object.keys(data.account.overrides).length > 0)
+          ) {
+            authState.hasSyncedData = true;
+          }
+          applyAccountToDashboard(data.account);
+          updated = true;
         }
-        if (
-          data.account.plan ||
-          (data.account.overrides && Object.keys(data.account.overrides).length > 0)
-        ) {
-          authState.hasSyncedData = true;
-        }
-        applyAccountToDashboard(data.account);
-        return true;
       }
     } catch {
-      return false;
+      // 続行して Colab CLI も確認
     }
-    return false;
+    const colabUpdated = await pullColabUsageFromCli();
+    return updated || colabUpdated;
   }
 
   /**
@@ -548,6 +594,7 @@
           ],
         });
         notify(`最新データを自動同期しました (${targetPlan})`);
+        pullColabUsageFromCli();
       }
     });
   }
@@ -585,7 +632,7 @@
       dom.closeExtInstallModalBtn.addEventListener('click', closeExtInstallModal);
     }
     if (dom.dismissExtInstallBtn) {
-      dom.dismissExtInstallBtn.addEventListener('click', closeExtInstallModal);
+      dom.dismissExtInstallModalBtn.addEventListener('click', closeExtInstallModal);
     }
     if (dom.extInstallModal) {
       dom.extInstallModal.addEventListener('click', (e) => {
